@@ -716,12 +716,11 @@ $('list').addEventListener('change', e => {
 });
 $('list').addEventListener('click', e => {
   const a = e.target.closest('a[data-read]');
-  if (a) { db.seen[a.dataset.read] = Date.now(); save(); setTimeout(render, 300); return; }
+  if (a) return; // 글을 열어도 '봤어요'는 직접 누를 때만
   const b = e.target.closest('button'); if (!b) return;
   const d = b.dataset;
   if (d.play) {
     b.parentElement.innerHTML = `<iframe src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(d.play)}?autoplay=1&rel=0&playsinline=1&modestbranding=1" title="유튜브 영상" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe>`;
-    if (tab === 'feed') { db.seen[d.play] = Date.now(); save(); $('newCount').textContent = feed.items.filter(v => !db.seen[v.id]).length; }
     return;
   }
   if (b.id === 'toggleAll') { showAll = !showAll; render(); return; }
