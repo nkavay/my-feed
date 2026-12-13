@@ -1,0 +1,44 @@
+name: 피드 업데이트
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "17 */4 * * *" # 4시간마다
+  workflow_dispatch: # Actions 탭에서 "Run workflow"로 바로 실행
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python scripts/fetch.py
+      - run: |
+          mkdir -p _site
+          cp index.html manifest.json icon-192.png icon-512.png feed.json channels.json _site/
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

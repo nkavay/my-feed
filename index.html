@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>내 피드</title>
+<meta name="theme-color" content="#ff5a3c">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#111);--ink:light-dark(#141414,#f2f2f2);--sub:light-dark(#6b6b6b,#a3a3a3);--line:light-dark(#ececec,#262626);--card:light-dark(#f6f6f6,#1b1b1b);--acc:#ff5a3c}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Noto Sans KR",system-ui,sans-serif;overflow-x:clip;padding-bottom:calc(96px + env(safe-area-inset-bottom))}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+header{position:sticky;top:0;z-index:5;background:var(--bg);padding:calc(10px + env(safe-area-inset-top)) 16px 0;border-bottom:1px solid var(--line)}
+.top{display:flex;align-items:center;gap:8px}
+h1{font-size:26px;line-height:1.05;margin:0;flex:1;letter-spacing:-.02em}
+.icon{border:0;background:none;width:44px;height:44px;border-radius:50%;font-size:20px}
+.tabs{display:flex;gap:4px;margin-top:8px}
+.tabs button{flex:1;border:0;background:none;padding:10px 0 12px;font-weight:700;color:var(--sub);border-bottom:3px solid transparent}
+.tabs button[aria-selected=true]{color:var(--ink);border-color:var(--acc)}
+.tabs b{display:inline-block;min-width:20px;padding:0 6px;margin-left:4px;border-radius:10px;background:var(--acc);color:#fff;font-size:12px;line-height:20px}
+.chips{display:flex;gap:8px;overflow-x:auto;padding:12px 16px;scrollbar-width:none}
+.chips::-webkit-scrollbar{display:none}
+.chips button{flex:none;border:1px solid var(--line);background:var(--bg);border-radius:999px;padding:0 16px;height:38px;white-space:nowrap}
+.chips button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+main{max-width:640px;margin:0 auto;padding:0 16px}
+.bar{display:flex;justify-content:space-between;align-items:center;color:var(--sub);font-size:14px;margin:4px 0 12px;gap:8px}
+.bar button{border:0;background:none;color:var(--sub);text-decoration:underline;padding:8px 0;min-height:44px}
+.item{border-bottom:1px solid var(--line);padding:16px 0 18px}
+.media{position:relative;border-radius:12px;overflow:hidden;background:var(--card);aspect-ratio:16/9}
+.media img{width:100%;height:100%;object-fit:cover;display:block}
+.media iframe{width:100%;height:100%;border:0;display:block}
+.media.ig{aspect-ratio:auto;height:620px}
+.play{position:absolute;inset:0;border:0;background:transparent;width:100%}
+.play span{position:absolute;left:50%;top:50%;translate:-50% -50%;width:64px;height:64px;border-radius:50%;background:rgba(0,0,0,.6);color:#fff;font-size:24px;line-height:64px;padding-left:4px}
+.tag{display:inline-block;font-size:13px;font-weight:500;color:var(--acc)}
+.title{font-weight:700;margin:6px 0 2px;line-height:1.4}
+.meta{font-size:13px;color:var(--sub)}
+.memo{margin:8px 0 0;white-space:pre-wrap}
+.acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.acts button,.acts a{color:inherit;border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:0 12px;height:38px;display:inline-flex;align-items:center;font-size:14px;text-decoration:none}
+.acts .on{background:var(--acc);border-color:var(--acc);color:#fff}
+.link{display:block;padding:18px;border-radius:12px;background:var(--card);text-decoration:none;word-break:break-all}
+.link strong{display:block;font-size:17px;word-break:keep-all}
+.empty{text-align:center;padding:56px 12px;color:var(--sub)}
+.empty strong{display:block;font-size:22px;color:var(--ink);margin-bottom:6px}
+.fab{position:fixed;right:20px;bottom:calc(20px + env(safe-area-inset-bottom));width:60px;height:60px;border-radius:50%;border:0;background:var(--acc);color:#fff;font-size:32px;line-height:60px;box-shadow:0 6px 20px rgba(255,90,60,.4);z-index:6}
+dialog{border:0;border-radius:20px 20px 0 0;width:100%;max-width:640px;margin:auto auto 0;padding:20px 16px calc(20px + env(safe-area-inset-bottom));background:var(--bg);color:var(--ink)}
+dialog::backdrop{background:rgba(0,0,0,.45)}
+dialog h2{margin:0 0 14px;font-size:20px}
+label{display:block;font-size:14px;font-weight:500;margin:12px 0 6px}
+input,select,textarea{width:100%;font-size:16px;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--card)}
+textarea{min-height:72px;resize:vertical}
+.row{display:flex;gap:8px;margin-top:18px}
+.row button{flex:1;height:48px;border-radius:12px;border:1px solid var(--line);background:var(--bg);font-weight:700}
+.row .primary{background:var(--acc);border-color:var(--acc);color:#fff}
+.hint{font-size:13px;color:var(--sub);margin:6px 0 0}
+.catlist{list-style:none;padding:0;margin:0}
+.catlist li{display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--line)}
+.catlist span{flex:1}
+.catlist button{border:0;background:none;color:var(--sub);min-width:44px;height:44px}
+.toast{position:fixed;left:50%;bottom:100px;translate:-50% 0;background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:999px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:9}
+.toast.show{opacity:1}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header>
+  <div class="top">
+    <h1>내 피드</h1>
+    <button class="icon" id="openSet" aria-label="설정">⚙︎</button>
+  </div>
+  <div class="tabs" role="tablist">
+    <button role="tab" id="tabFeed" aria-selected="true">구독 새 글<b id="newCount" hidden></b></button>
+    <button role="tab" id="tabSaved" aria-selected="false">저장한 링크</button>
+  </div>
+</header>
+<nav class="chips" id="chips" aria-label="카테고리"></nav>
+<main id="list"></main>
+<button class="fab" id="openAdd" aria-label="링크 추가">+</button>
+
+<dialog id="addDlg">
+  <form id="addForm" method="dialog">
+    <h2 id="addTitle">링크 저장</h2>
+    <label for="fUrl">링크</label>
+    <input id="fUrl" type="url" inputmode="url" placeholder="인스타·유튜브·블로그 주소 붙여넣기" required>
+    <p class="hint" id="fKind"></p>
+    <label for="fCat">카테고리</label>
+    <select id="fCat"></select>
+    <label for="fMemo">메모 (선택)</label>
+    <textarea id="fMemo" placeholder="왜 저장했는지 한 줄"></textarea>
+    <div class="row">
+      <button type="button" id="addCancel">취소</button>
+      <button type="submit" class="primary">저장</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="setDlg">
+  <h2>설정</h2>
+  <label>카테고리</label>
+  <ul class="catlist" id="catList"></ul>
+  <div class="row" style="margin-top:8px">
+    <input id="newCat" placeholder="새 카테고리 이름" aria-label="새 카테고리 이름" style="flex:2">
+    <button type="button" id="addCat" style="flex:1">추가</button>
+  </div>
+  <label>백업</label>
+  <p class="hint">저장한 링크는 이 휴대폰 브라우저에만 저장돼요. 가끔 백업 파일을 받아두세요.</p>
+  <div class="row" style="margin-top:8px">
+    <button type="button" id="exportBtn">백업 받기</button>
+    <button type="button" id="importBtn">백업 불러오기</button>
+    <input type="file" id="importFile" accept="application/json,.json" hidden>
+  </div>
+  <p class="hint" id="feedInfo"></p>
+  <div class="row"><button type="button" id="setClose" class="primary">닫기</button></div>
+</dialog>
+
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+{
+const KEY = 'myfeed.v1';
+const DEFAULT_CATS = ['코디', '커리어', '기타'];
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+let db = {cats: DEFAULT_CATS.slice(), links: [], seen: {}};
+try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && s.links) db = Object.assign(db, s); } catch (e) {}
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch (e) { toast('저장 공간에 쓸 수 없어요'); } };
+
+let feed = {items: [], updated: null, errors: []};
+let tab = location.hash === '#saved' ? 'saved' : 'feed';
+let cat = '전체';
+let showAll = false;
+
+function toast(msg) {
+  const t = $('toast'); t.textContent = msg; t.classList.add('show');
+  clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 1800);
+}
+
+function parseUrl(raw) {
+  const m = String(raw || '').match(/https?:\/\/[^\s]+/);
+  if (!m) return null;
+  let u; try { u = new URL(m[0]); } catch (e) { return null; }
+  const h = u.hostname.replace(/^www\.|^m\./, '');
+  if (h.endsWith('instagram.com')) {
+    const p = u.pathname.match(/\/(p|reel|reels|tv)\/([\w-]+)/);
+    if (p) return {type: 'ig', ref: (p[1] === 'reels' ? 'reel' : p[1]) + '/' + p[2], url: `https://www.instagram.com/${p[1] === 'reels' ? 'reel' : p[1]}/${p[2]}/`};
+  }
+  if (h === 'youtu.be') return {type: 'yt', ref: u.pathname.slice(1).split('/')[0], url: u.href};
+  if (h.endsWith('youtube.com')) {
+    const v = u.searchParams.get('v') || (u.pathname.match(/\/(shorts|live|embed)\/([\w-]{6,})/) || [])[2];
+    if (v) return {type: 'yt', ref: v, url: u.href};
+  }
+  return {type: 'web', ref: h, url: u.href};
+}
+const KIND = {ig: '인스타그램 게시물', yt: '유튜브 영상', web: '웹 링크'};
+
+function allCats() {
+  const set = new Set(db.cats);
+  feed.items.forEach(v => v.category && set.add(v.category));
+  return [...set];
+}
+
+function fmtDate(iso) {
+  const d = new Date(iso); if (isNaN(d)) return '';
+  const diff = (Date.now() - d) / 36e5;
+  if (diff < 1) return '방금';
+  if (diff < 24) return Math.floor(diff) + '시간 전';
+  if (diff < 24 * 7) return Math.floor(diff / 24) + '일 전';
+  return `${d.getFullYear()}.${d.getMonth() + 1}.${d.getDate()}`;
+}
+
+function ytMedia(id, thumb) {
+  return `<div class="media"><img loading="lazy" alt="" src="${esc(thumb || `https://i.ytimg.com/vi/${id}/hqdefault.jpg`)}"><button class="play" data-play="${esc(id)}" aria-label="재생"><span>▶</span></button></div>`;
+}
+
+function renderChips() {
+  const cats = ['전체', ...allCats()];
+  if (!cats.includes(cat)) cat = '전체';
+  $('chips').innerHTML = cats.map(c => `<button aria-pressed="${c === cat}" data-cat="${esc(c)}">${esc(c)}</button>`).join('');
+}
+
+function renderFeed() {
+  const inCat = feed.items.filter(v => cat === '전체' || v.category === cat);
+  const unseen = inCat.filter(v => !db.seen[v.id]);
+  const list = showAll ? inCat : unseen;
+  let h = `<div class="bar"><span>${feed.updated ? '업데이트 ' + fmtDate(feed.updated) : ''}</span>` +
+    (inCat.length ? `<button id="toggleAll">${showAll ? '안 본 것만' : '본 것도 보기'}</button>` : '') + '</div>';
+  if (!feed.items.length) {
+    h += `<div class="empty"><strong>아직 가져온 영상이 없어요</strong>channels.json에 채널을 넣으면<br>몇 시간마다 새 영상이 여기에 모여요.</div>`;
+  } else if (!list.length) {
+    h += `<div class="empty"><strong>새 글을 다 봤어요</strong>오늘은 여기까지. 앱을 닫아도 좋아요.</div>`;
+  } else {
+    h += list.map(v => `<article class="item">
+      ${ytMedia(v.id, v.thumb)}
+      <div class="title">${esc(v.title)}</div>
+      <div class="meta"><span class="tag">${esc(v.category)}</span> · ${esc(v.channel)} · ${esc(fmtDate(v.published))}</div>
+      <div class="acts">
+        <button data-seen="${esc(v.id)}" class="${db.seen[v.id] ? 'on' : ''}">${db.seen[v.id] ? '봤어요 ✓' : '봤어요'}</button>
+        <button data-keep="${esc(v.id)}">저장함에 담기</button>
+      </div></article>`).join('');
+    if (!showAll) h += `<div class="empty" style="padding:28px 12px">${unseen.length}개 남음 · 끝까지 보면 오늘은 끝</div>`;
+  }
+  $('list').innerHTML = h;
+}
+
+function renderSaved() {
+  const inCat = db.links.filter(l => cat === '전체' || l.cat === cat);
+  const list = inCat.filter(l => showAll || !l.done).sort((a, b) => b.added - a.added);
+  let h = `<div class="bar"><span>${inCat.filter(l => !l.done).length}개 저장됨</span>` +
+    (inCat.some(l => l.done) ? `<button id="toggleAll">${showAll ? '보관한 것 숨기기' : '보관한 것도 보기'}</button>` : '') + '</div>';
+  if (!list.length) {
+    h += `<div class="empty"><strong>저장한 링크가 없어요</strong>오른쪽 아래 +를 눌러<br>인스타·유튜브 링크를 붙여넣으세요.</div>`;
+  } else {
+    h += list.map(l => {
+      let media;
+      if (l.type === 'ig') media = `<div class="media ig"><iframe loading="lazy" src="https://www.instagram.com/${esc(l.ref)}/embed/captioned/" title="인스타그램 게시물" scrolling="no" allowtransparency="true"></iframe></div>`;
+      else if (l.type === 'yt') media = ytMedia(l.ref);
+      else media = `<a class="link" href="${esc(l.url)}" target="_blank" rel="noopener"><strong>${esc(l.title || l.ref)}</strong><span class="meta">${esc(l.url)}</span></a>`;
+      return `<article class="item">
+        ${media}
+        ${l.title && l.type !== 'web' ? `<div class="title">${esc(l.title)}</div>` : ''}
+        <div class="meta" style="margin-top:8px"><span class="tag">${esc(l.cat)}</span> · ${esc(KIND[l.type])} · ${esc(fmtDate(l.added))} 저장</div>
+        ${l.memo ? `<p class="memo">${esc(l.memo)}</p>` : ''}
+        <div class="acts">
+          <button data-done="${esc(l.id)}" class="${l.done ? 'on' : ''}">${l.done ? '보관됨' : '다 봤어요'}</button>
+          <button data-edit="${esc(l.id)}">수정</button>
+          <a href="${esc(l.url)}" target="_blank" rel="noopener">원본</a>
+          <button data-del="${esc(l.id)}">삭제</button>
+        </div></article>`;
+    }).join('');
+  }
+  $('list').innerHTML = h;
+}
+
+function render() {
+  $('tabFeed').setAttribute('aria-selected', tab === 'feed');
+  $('tabSaved').setAttribute('aria-selected', tab === 'saved');
+  const n = feed.items.filter(v => !db.seen[v.id]).length;
+  $('newCount').hidden = !n; $('newCount').textContent = n;
+  renderChips();
+  tab === 'feed' ? renderFeed() : renderSaved();
+}
+
+/* ---- 추가 / 수정 ---- */
+let editing = null;
+function openAdd(prefill = {}, link = null) {
+  editing = link;
+  $('addTitle').textContent = link ? '링크 수정' : '링크 저장';
+  $('fCat').innerHTML = allCats().map(c => `<option>${esc(c)}</option>`).join('');
+  $('fUrl').value = link ? link.url : (prefill.url || '');
+  $('fCat').value = link ? link.cat : (prefill.cat || (cat !== '전체' ? cat : allCats()[0]));
+  $('fMemo').value = link ? (link.memo || '') : (prefill.memo || '');
+  showKind();
+  $('addDlg').showModal();
+}
+function showKind() {
+  const p = parseUrl($('fUrl').value);
+  $('fKind').textContent = p ? KIND[p.type] + '로 저장돼요' : '';
+}
+$('fUrl').addEventListener('input', showKind);
+$('openAdd').addEventListener('click', async () => {
+  let clip = '';
+  openAdd({});
+  try { clip = await navigator.clipboard.readText(); } catch (e) {}
+  if (clip && parseUrl(clip) && !$('fUrl').value) { $('fUrl').value = parseUrl(clip).url; showKind(); }
+});
+$('addCancel').addEventListener('click', () => $('addDlg').close());
+$('addForm').addEventListener('submit', e => {
+  e.preventDefault();
+  const p = parseUrl($('fUrl').value);
+  if (!p) { toast('링크 주소를 확인해주세요'); return; }
+  const data = {url: p.url, type: p.type, ref: p.ref, cat: $('fCat').value, memo: $('fMemo').value.trim()};
+  if (editing) Object.assign(editing, data);
+  else {
+    if (db.links.some(l => l.url === p.url)) { toast('이미 저장한 링크예요'); $('addDlg').close(); return; }
+    db.links.push(Object.assign({id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), added: Date.now(), done: false}, data));
+  }
+  save(); $('addDlg').close();
+  tab = 'saved'; showAll = false; render();
+  toast(editing ? '수정했어요' : '저장했어요');
+});
+
+/* ---- 목록 클릭 ---- */
+$('list').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  const d = b.dataset;
+  if (d.play) {
+    b.parentElement.innerHTML = `<iframe src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(d.play)}?autoplay=1&rel=0&playsinline=1&modestbranding=1" title="유튜브 영상" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe>`;
+    if (tab === 'feed') { db.seen[d.play] = Date.now(); save(); $('newCount').textContent = feed.items.filter(v => !db.seen[v.id]).length; }
+    return;
+  }
+  if (b.id === 'toggleAll') { showAll = !showAll; render(); return; }
+  if (d.seen) { db.seen[d.seen] ? delete db.seen[d.seen] : db.seen[d.seen] = Date.now(); save(); render(); return; }
+  if (d.keep) {
+    const v = feed.items.find(x => x.id === d.keep);
+    openAdd({url: 'https://www.youtube.com/watch?v=' + v.id, cat: v.category, memo: v.title});
+    return;
+  }
+  const l = db.links.find(x => x.id === (d.done || d.edit || d.del)); if (!l) return;
+  if (d.done) { l.done = !l.done; save(); render(); toast(l.done ? '보관했어요' : '다시 꺼냈어요'); }
+  if (d.edit) openAdd({}, l);
+  if (d.del) { db.links = db.links.filter(x => x !== l); save(); render(); toast('삭제했어요'); }
+});
+
+$('chips').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  cat = b.dataset.cat; render();
+});
+$('tabFeed').addEventListener('click', () => { tab = 'feed'; showAll = false; history.replaceState(null, '', '#feed'); render(); });
+$('tabSaved').addEventListener('click', () => { tab = 'saved'; showAll = false; history.replaceState(null, '', '#saved'); render(); });
+
+/* ---- 설정 ---- */
+function renderCats() {
+  $('catList').innerHTML = db.cats.map((c, i) => `<li><span>${esc(c)}</span>
+    <button data-up="${i}" aria-label="위로">↑</button><button data-rm="${i}" aria-label="삭제">✕</button></li>`).join('');
+}
+$('openSet').addEventListener('click', () => {
+  renderCats();
+  $('feedInfo').textContent = feed.errors && feed.errors.length ? '가져오지 못한 채널: ' + feed.errors.map(x => x.channel).join(', ') : '';
+  $('setDlg').showModal();
+});
+$('setClose').addEventListener('click', () => { $('setDlg').close(); render(); });
+$('addCat').addEventListener('click', () => {
+  const v = $('newCat').value.trim();
+  if (v && !db.cats.includes(v)) { db.cats.push(v); save(); renderCats(); }
+  $('newCat').value = '';
+});
+$('catList').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.up) { const i = +b.dataset.up; if (i > 0) [db.cats[i - 1], db.cats[i]] = [db.cats[i], db.cats[i - 1]]; }
+  if (b.dataset.rm) {
+    const c = db.cats[+b.dataset.rm];
+    const n = db.links.filter(l => l.cat === c).length;
+    if (n) { toast(`'${c}'에 링크 ${n}개가 있어서 지울 수 없어요`); return; }
+    db.cats.splice(+b.dataset.rm, 1);
+  }
+  save(); renderCats();
+});
+$('exportBtn').addEventListener('click', () => {
+  const blob = new Blob([JSON.stringify(db, null, 1)], {type: 'application/json'});
+  const a = document.createElement('a');
+  const d = new Date();
+  a.href = URL.createObjectURL(blob);
+  a.download = `내피드-백업-${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}.json`;
+  a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+});
+$('importBtn').addEventListener('click', () => $('importFile').click());
+$('importFile').addEventListener('change', async e => {
+  const f = e.target.files[0]; if (!f) return;
+  try {
+    const s = JSON.parse(await f.text());
+    if (!Array.isArray(s.links)) throw 0;
+    const have = new Set(db.links.map(l => l.url));
+    s.links.forEach(l => { if (!have.has(l.url)) db.links.push(l); });
+    (s.cats || []).forEach(c => db.cats.includes(c) || db.cats.push(c));
+    Object.assign(db.seen, s.seen || {});
+    save(); render(); toast('백업을 불러왔어요');
+  } catch (err) { toast('백업 파일을 읽지 못했어요'); }
+  e.target.value = '';
+});
+
+/* ---- 공유로 들어온 링크 (?url= / ?text=) ---- */
+const qs = new URLSearchParams(location.search);
+const shared = qs.get('url') || qs.get('text') || qs.get('title');
+
+render();
+fetch('feed.json', {cache: 'no-store'}).then(r => r.ok ? r.json() : null).then(j => {
+  if (j && Array.isArray(j.items)) { feed = j; render(); }
+}).catch(() => {});
+
+if (shared && parseUrl(shared)) {
+  history.replaceState(null, '', location.pathname + '#saved');
+  openAdd({url: parseUrl(shared).url, cat: qs.get('cat') || undefined});
+}
+}
+</script>
+</body>
+</html>
