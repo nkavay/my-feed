@@ -69,7 +69,7 @@ textarea{min-height:72px;resize:vertical}
 .shead+.sec{border-top:0;padding-top:8px}
 .sec h3{font-size:15px;font-weight:700;color:var(--ink);margin:0 0 10px}
 .row.sm{justify-content:center}
-.row.sm button{flex:none;height:34px;padding:0 14px;font-size:13px;border-radius:8px}
+.row.sm button{flex:1;height:36px;padding:0 10px;font-size:13px;border-radius:8px}
 .sec.mini{padding:12px 0}
 .textbtn{border:0;background:none;padding:6px 0;color:var(--ink);text-decoration:underline;font-size:13px}
 .catlist{list-style:none;padding:0;margin:0}
@@ -625,10 +625,24 @@ addEventListener('message', e => {
 const qs = new URLSearchParams(location.search);
 const shared = qs.get('url') || qs.get('text') || qs.get('title');
 
+/* ---- 새 버전 확인: 배포하면 앱을 열 때 저절로 새 화면으로 바뀐다 ---- */
+const VERSION = '__VERSION__'; // 배포할 때 GitHub Actions가 커밋 번호로 바꿔 넣는다
+async function checkUpdate() {
+  if (VERSION.startsWith('__')) return; // 이 컴퓨터에서 띄운 화면
+  try {
+    const r = await fetch('version.txt?t=' + Date.now(), {cache: 'no-store'});
+    const v = r.ok ? (await r.text()).trim() : '';
+    // 주소가 바뀌어야 휴대폰이 저장해 둔 옛 화면 대신 새 화면을 받아 온다
+    if (v && v !== VERSION && qs.get('v') !== v) location.replace(location.pathname + '?v=' + encodeURIComponent(v) + location.hash);
+  } catch (e) {}
+}
+if (qs.has('v') && !shared) history.replaceState(null, '', location.pathname + location.hash);
+
 render();
 sync();
+checkUpdate();
 // 다른 앱에서 돌아오면(단축어로 저장한 뒤 등) 새로 불러온다
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') sync(); });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { checkUpdate(); sync(); } });
 
 if (shared && parseUrl(shared)) {
   history.replaceState(null, '', location.pathname + '#saved');

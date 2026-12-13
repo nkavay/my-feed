@@ -24,6 +24,10 @@ jobs:
       - run: |
           mkdir -p _site
           cp index.html manifest.json icon-192.png icon-512.png _site/
+          # 앱이 새 버전을 알아채도록 버전(커밋 번호)을 넣는다
+          V="${GITHUB_SHA::7}"
+          sed -i "s/__VERSION__/$V/" _site/index.html
+          echo "$V" > _site/version.txt
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
