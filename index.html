@@ -69,6 +69,13 @@ textarea{min-height:72px;resize:vertical}
 .shead+.sec{border-top:0;padding-top:8px}
 .sec h3{font-size:15px;font-weight:700;color:var(--ink);margin:0 0 10px}
 .row.sm{justify-content:center}
+.switch{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:16px 0 0;font-size:14px;font-weight:500;cursor:pointer}
+.switch small{display:block;font-size:12px;font-weight:400;color:var(--sub);margin-top:2px}
+.switch input{appearance:none;-webkit-appearance:none;flex:none;width:46px;height:28px;padding:0;margin:0;border:0;border-radius:14px;background:var(--line);position:relative;cursor:pointer;transition:background .15s}
+.switch input::after{content:"";position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25);transition:left .15s}
+.switch input:checked{background:var(--ink)}
+.switch input:checked::after{left:21px;background:var(--bg)}
+.switch input:disabled{opacity:.4}
 .row.sm button{flex:1;height:36px;padding:0 10px;font-size:13px;border-radius:8px}
 .sec.mini{padding:12px 0}
 .textbtn{border:0;background:none;padding:6px 0;color:var(--ink);text-decoration:underline;font-size:13px}
@@ -148,6 +155,7 @@ a.media{display:block}
       <button type="button" id="subAdd" class="primary">구독 추가</button>
       <button type="button" id="subRefresh">지금 새로 가져오기</button>
     </div>
+    <label class="switch" for="shortsToggle"><span>유튜브 쇼츠도 가져오기<small>켜면 라이브 다시 보기도 함께 와요</small></span><input type="checkbox" id="shortsToggle" role="switch"></label>
     <p class="hint" id="feedInfo"></p>
   </section>
   <section class="sec">
@@ -485,16 +493,18 @@ function renderSubs() {
     : '<li><span class="hint">아직 구독한 곳이 없어요.</span></li>';
   if (!subCat || !allCats().includes(subCat)) subCat = allCats()[0];
   $('subCat').innerHTML = chipsHtml(allCats(), subCat, 'subcat');
+  $('shortsToggle').checked = !!(subs.settings && subs.settings.hide_shorts === false);
+  $('shortsToggle').disabled = !apiKey;
   $('feedInfo').textContent = feed.errors && feed.errors.length ? '가져오지 못한 곳: ' + feed.errors.map(x => x.channel).join(', ') : '';
 }
 $('subCat').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
   subCat = b.dataset.subcat; renderSubs();
 });
-async function putSubs(channels, msg) {
+async function putSubs(channels, msg, settings) {
   if (!apiKey) { toast('연결 키를 먼저 넣어 주세요'); return; }
   toast('새 글을 가져오는 중…');
-  const r = await remote('/subs', 'PUT', {channels});
+  const r = await remote('/subs', 'PUT', settings ? {channels, settings} : {channels});
   if (!r) return;
   subs = r.subs; feed = r.feed; save(); renderSubs(); render();
   const err = feed.errors.find(x => channels.some(c => (c.name || c.url) === x.channel));
@@ -512,6 +522,10 @@ $('subList').addEventListener('click', e => {
   const b = e.target.closest('button[data-unsub]'); if (!b) return;
   const ch = subs.channels.filter((c, i) => i !== +b.dataset.unsub);
   putSubs(ch, '구독을 취소했어요');
+});
+$('shortsToggle').addEventListener('change', e => {
+  const on = e.target.checked;
+  putSubs(subs.channels || [], on ? '이제 쇼츠도 가져와요' : '이제 쇼츠는 빼고 가져와요', {hide_shorts: !on});
 });
 $('subRefresh').addEventListener('click', async () => {
   if (!apiKey) { toast('연결 키를 먼저 넣어 주세요'); return; }
