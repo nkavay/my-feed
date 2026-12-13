@@ -69,6 +69,10 @@ textarea{min-height:72px;resize:vertical}
 .shead+.sec{border-top:0;padding-top:8px}
 .sec h3{font-size:15px;font-weight:700;color:var(--ink);margin:0 0 10px}
 .row.sm{justify-content:center}
+.bar-r{display:flex;align-items:center;gap:10px}
+.bar .pill{text-decoration:none;min-height:0;height:26px;padding:0 10px;border:1px solid var(--line);border-radius:999px;color:var(--ink);font-size:12px;font-weight:500}
+.bar .pill[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--bg)}
+.media.short{aspect-ratio:9/16;width:62%;margin:0 auto}
 .switch{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:16px 0 0;font-size:14px;font-weight:500;cursor:pointer}
 .switch small{display:block;font-size:12px;font-weight:400;color:var(--sub);margin-top:2px}
 .switch input{appearance:none;-webkit-appearance:none;flex:none;width:46px;height:28px;padding:0;margin:0;border:0;border-radius:14px;background:var(--line);position:relative;cursor:pointer;transition:background .15s}
@@ -210,6 +214,7 @@ const save = () => {
 let tab = location.hash === '#saved' ? 'saved' : 'feed';
 let cat = '전체';
 let showAll = false;
+let onlyShorts = false;
 
 function toast(msg) {
   const t = $('toast'); t.textContent = msg; t.classList.add('show');
@@ -278,8 +283,8 @@ function fmtDate(iso) {
   return `${d.getFullYear()}.${d.getMonth() + 1}.${d.getDate()}`;
 }
 
-function ytMedia(id, thumb) {
-  return `<div class="media"><img loading="lazy" alt="" src="${esc(thumb || `https://i.ytimg.com/vi/${id}/hqdefault.jpg`)}"><button class="play" data-play="${esc(id)}" aria-label="재생"><span>▶</span></button></div>`;
+function ytMedia(id, thumb, short) {
+  return `<div class="media${short ? ' short' : ''}"><img loading="lazy" alt="" src="${esc(thumb || `https://i.ytimg.com/vi/${id}/hqdefault.jpg`)}"><button class="play" data-play="${esc(id)}" aria-label="재생"><span>▶</span></button></div>`;
 }
 
 function renderChips() {
@@ -289,23 +294,27 @@ function renderChips() {
 }
 
 function renderFeed() {
-  const inCat = feed.items.filter(v => cat === '전체' || v.category === cat);
+  const catItems = feed.items.filter(v => cat === '전체' || v.category === cat);
+  const hasShorts = catItems.some(v => v.short);
+  if (!hasShorts) onlyShorts = false;
+  const inCat = onlyShorts ? catItems.filter(v => v.short) : catItems;
   const unseen = inCat.filter(v => !db.seen[v.id]);
   const list = showAll ? inCat : unseen;
-  let h = `<div class="bar"><span>${feed.updated ? '업데이트 ' + fmtDate(feed.updated) : ''}</span>` +
-    (inCat.length ? `<button id="toggleAll">${showAll ? '안 본 것만' : '본 것도 보기'}</button>` : '') + '</div>';
+  let h = `<div class="bar"><span>${feed.updated ? '업데이트 ' + fmtDate(feed.updated) : ''}</span><span class="bar-r">` +
+    (hasShorts ? `<button id="shortsOnly" class="pill" aria-pressed="${onlyShorts}">쇼츠만</button>` : '') +
+    (inCat.length ? `<button id="toggleAll">${showAll ? '안 본 것만' : '본 것도 보기'}</button>` : '') + '</span></div>';
   if (!feed.items.length) {
     h += apiKey
       ? `<div class="empty"><strong>아직 가져온 새 글이 없어요</strong>설정(⚙︎) → 구독에서 유튜브 채널이나<br>블로그를 추가하면 매일 아침 6시에 새 글이 모여요.</div>`
       : `<div class="empty"><strong>연결 키를 넣어 주세요</strong>설정(⚙︎) 맨 위에 연결 키를 붙여넣으면<br>구독한 새 글과 저장한 링크가 나와요.</div>`;
   } else if (!list.length) {
-    h += `<div class="empty"><strong>새 글을 다 봤어요</strong>오늘은 여기까지. 앱을 닫아도 좋아요.</div>`;
+    h += `<div class="empty"><strong>${onlyShorts ? '쇼츠를 다 봤어요' : '새 글을 다 봤어요'}</strong>오늘은 여기까지. 앱을 닫아도 좋아요.</div>`;
   } else {
     h += list.map(v => {
       const post = v.kind === 'post';
       const media = post
         ? (v.thumb ? `<a class="media" href="${esc(v.url)}" target="_blank" rel="noopener" data-read="${esc(v.id)}"><img loading="lazy" alt="" referrerpolicy="no-referrer" src="${esc(v.thumb)}" onerror="this.parentElement.remove()"></a>` : '')
-        : ytMedia(v.id, v.thumb);
+        : ytMedia(v.id, v.thumb, v.short);
       return `<article class="item">
       ${media}
       <div class="title">${esc(v.title)}</div>
@@ -439,6 +448,7 @@ $('list').addEventListener('click', e => {
     return;
   }
   if (b.id === 'toggleAll') { showAll = !showAll; render(); return; }
+  if (b.id === 'shortsOnly') { onlyShorts = !onlyShorts; render(); return; }
   if (d.seen) { db.seen[d.seen] ? delete db.seen[d.seen] : db.seen[d.seen] = Date.now(); save(); render(); return; }
   if (d.keep) {
     const v = feed.items.find(x => x.id === d.keep);

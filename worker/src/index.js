@@ -186,7 +186,7 @@ async function refreshFeed(env) {
         if (!ch.name) { const n = stripTags((xml.match(/<author>\s*<name>([\s\S]*?)<\/name>/) || [])[1]); if (n) { ch.name = name = n; changed = true; } }
         entries = parseXml(xml)
           .filter(v => v.videoId && !(st.hide_shorts !== false && v.link.includes('/shorts/')))
-          .map(v => ({ kind: 'yt', id: v.videoId, title: v.title, published: v.published, thumb: v.thumb || `https://i.ytimg.com/vi/${v.videoId}/hqdefault.jpg`, desc: v.desc }));
+          .map(v => ({ kind: 'yt', id: v.videoId, title: v.title, published: v.published, thumb: v.thumb || `https://i.ytimg.com/vi/${v.videoId}/hqdefault.jpg`, desc: v.desc, short: v.link.includes('/shorts/') }));
       } else {
         if (!ch.feed_url) { ch.feed_url = await resolveFeedUrl(ch.url); changed = true; }
         const xml = await getText(ch.feed_url);
