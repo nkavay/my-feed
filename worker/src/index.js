@@ -177,16 +177,32 @@ async function refreshFeed(env) {
       if (isYouTube(ch.url) || ch.channel_id) {
         if (!ch.channel_id) { ch.channel_id = await resolveChannelId(ch.url); changed = true; }
         const cid = ch.channel_id;
-        let xml;
-        if (st.hide_shorts !== false) {
-          // UULF 재생목록 = 그 채널의 일반 영상만 (쇼츠·라이브 제외)
-          try { xml = await getText(`https://www.youtube.com/feeds/videos.xml?playlist_id=UULF${cid.slice(2)}`, { headers: YT_HEADERS }); } catch (e) { xml = null; }
+        // 채널마다 쇼츠를 어떻게 받을지: no=일반 영상만, with=일반+쇼츠, only=쇼츠만
+        // (옛 설정은 전체 스위치를 따른다)
+        const mode = ['no', 'with', 'only'].includes(ch.shorts) ? ch.shorts : (st.hide_shorts === false ? 'with' : 'no');
+        // 유튜브는 채널마다 목록을 나눠 둔다: UULF=일반 영상, UUSH=쇼츠, UULV=라이브.
+        // 라이브 목록은 읽지 않으니 라이브(다시 보기 포함)는 오지 않는다.
+        const lists = mode === 'only' ? ['UUSH'] : mode === 'with' ? ['UULF', 'UUSH'] : ['UULF'];
+        let all = [], xml = null;
+        for (const pre of lists) {
+          try {
+            const x = await getText(`https://www.youtube.com/feeds/videos.xml?playlist_id=${pre}${cid.slice(2)}`, { headers: YT_HEADERS });
+            xml = xml || x;
+            all.push(...parseXml(x).map(v => ({ ...v, short: pre === 'UUSH' || v.link.includes('/shorts/') })));
+          } catch (e) {}
         }
-        if (!xml) xml = await getText(`https://www.youtube.com/feeds/videos.xml?channel_id=${cid}`, { headers: YT_HEADERS });
+        if (!xml) {
+          // 목록을 못 읽는 채널: 전체 영상에서 주소로 쇼츠를 가린다 (이때는 라이브를 못 거른다)
+          xml = await getText(`https://www.youtube.com/feeds/videos.xml?channel_id=${cid}`, { headers: YT_HEADERS });
+          all = parseXml(xml).map(v => ({ ...v, short: v.link.includes('/shorts/') }))
+            .filter(v => mode === 'with' || (mode === 'only' ? v.short : !v.short));
+        }
         if (!ch.name) { const n = stripTags((xml.match(/<author>\s*<name>([\s\S]*?)<\/name>/) || [])[1]); if (n) { ch.name = name = n; changed = true; } }
-        entries = parseXml(xml)
-          .filter(v => v.videoId && !(st.hide_shorts !== false && v.link.includes('/shorts/')))
-          .map(v => ({ kind: 'yt', id: v.videoId, title: v.title, published: v.published, thumb: v.thumb || `https://i.ytimg.com/vi/${v.videoId}/hqdefault.jpg`, desc: v.desc, short: v.link.includes('/shorts/') }));
+        const ids = new Set();
+        entries = all
+          .filter(v => v.videoId && !ids.has(v.videoId) && ids.add(v.videoId))
+          .sort((x, y) => new Date(y.published) - new Date(x.published))
+          .map(v => ({ kind: 'yt', id: v.videoId, title: v.title, published: v.published, thumb: v.thumb || `https://i.ytimg.com/vi/${v.videoId}/hqdefault.jpg`, desc: v.desc, short: v.short }));
       } else {
         if (!ch.feed_url) { ch.feed_url = await resolveFeedUrl(ch.url); changed = true; }
         const xml = await getText(ch.feed_url);
@@ -312,7 +328,7 @@ async function handle(req, env, ctx) {
     const keep = new Map(old.channels.map(c => [c.url, c]));
     const channels = (Array.isArray(body.channels) ? body.channels : []).filter(c => c && c.url).map(c => {
       const prev = keep.get(c.url) || {};
-      return { name: String(c.name || prev.name || '').trim(), url: String(c.url).trim(), category: String(c.category || '기타'), ...(prev.channel_id && { channel_id: prev.channel_id }), ...(prev.feed_url && { feed_url: prev.feed_url }), ...(c.channel_id && { channel_id: c.channel_id }) };
+      return { name: String(c.name || prev.name || '').trim(), url: String(c.url).trim(), category: String(c.category || '기타'), ...(['no', 'with', 'only'].includes(c.shorts) && { shorts: c.shorts }), ...(prev.channel_id && { channel_id: prev.channel_id }), ...(prev.feed_url && { feed_url: prev.feed_url }), ...(c.channel_id && { channel_id: c.channel_id }) };
     });
     const subs = { settings: { ...old.settings, ...(body.settings || {}) }, channels };
     await store(env, 'subs', subs);

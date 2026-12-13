@@ -73,6 +73,9 @@ textarea{min-height:72px;resize:vertical}
 .bar .pill{text-decoration:none;min-height:0;height:26px;padding:0 10px;border:1px solid var(--line);border-radius:999px;color:var(--ink);font-size:12px;font-weight:500}
 .bar .pill[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--bg)}
 .media.short{aspect-ratio:9/16;width:62%;margin:0 auto}
+.lbl{font-size:13px;font-weight:600;margin:12px 0 6px}
+.lbl small{font-weight:400;color:var(--sub);font-size:12px;margin-left:4px}
+.catlist .mode{display:inline;min-width:0;height:auto;padding:0 0 0 8px;font-size:12px;color:var(--sub);text-decoration:underline;text-underline-offset:2px}
 .switch{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:16px 0 0;font-size:14px;font-weight:500;cursor:pointer}
 .switch small{display:block;font-size:12px;font-weight:400;color:var(--sub);margin-top:2px}
 .switch input{appearance:none;-webkit-appearance:none;flex:none;width:46px;height:28px;padding:0;margin:0;border:0;border-radius:14px;background:var(--line);position:relative;cursor:pointer;transition:background .15s}
@@ -155,11 +158,11 @@ a.media{display:block}
     <ul class="catlist" id="subList"></ul>
     <input id="subUrl" type="url" inputmode="url" placeholder="유튜브 채널(@핸들) 또는 블로그 주소" aria-label="구독할 주소" style="margin-top:10px">
     <div class="pick" id="subCat" role="radiogroup" aria-label="구독 카테고리" style="margin-top:8px"></div>
+    <div id="subModeRow" hidden><p class="lbl">유튜브에서 가져올 것 <small>라이브는 가져오지 않아요</small></p><div class="pick" id="subMode" role="radiogroup" aria-label="유튜브에서 가져올 것"></div></div>
     <div class="row sm" style="margin-top:10px">
       <button type="button" id="subAdd" class="primary">구독 추가</button>
       <button type="button" id="subRefresh">지금 새로 가져오기</button>
     </div>
-    <label class="switch" for="shortsToggle"><span>유튜브 쇼츠도 가져오기<small>켜면 라이브 다시 보기도 함께 와요</small></span><input type="checkbox" id="shortsToggle" role="switch"></label>
     <p class="hint" id="feedInfo"></p>
   </section>
   <section class="sec">
@@ -496,15 +499,21 @@ $('keySave').addEventListener('click', async () => {
 
 /* ---- 설정: 구독 ---- */
 let subCat = null;
+// 유튜브 채널마다 가져올 것: 일반 영상만 / 영상+쇼츠 / 쇼츠만 (라이브는 늘 빠진다)
+const SMODES = [['no', '영상만'], ['with', '영상+쇼츠'], ['only', '쇼츠만']];
+let subMode = 'no';
+const modeName = m => (SMODES.find(x => x[0] === m) || SMODES[0])[1];
+const chMode = c => ['no', 'with', 'only'].includes(c.shorts) ? c.shorts : (subs.settings && subs.settings.hide_shorts === false ? 'with' : 'no');
+const isYtUrl = u => /^\s*@|youtube\.com|youtu\.be/i.test(u || '');
 function renderSubs() {
   const ch = subs.channels || [];
   $('subList').innerHTML = !apiKey ? '<li><span class="hint">연결 키를 넣으면 구독을 관리할 수 있어요.</span></li>'
-    : ch.length ? ch.map((c, i) => `<li><span>${esc(c.name || c.url)} <span class="tag">${esc(c.category)}</span></span><button data-unsub="${i}" aria-label="${esc(c.name || c.url)} 구독 취소">✕</button></li>`).join('')
+    : ch.length ? ch.map((c, i) => `<li><span>${esc(c.name || c.url)} <span class="tag">${esc(c.category)}</span>${isYtUrl(c.url) || c.channel_id ? `<button type="button" class="mode" data-cyc="${i}" aria-label="가져올 것 바꾸기">${modeName(chMode(c))} ⇄</button>` : ''}</span><button data-unsub="${i}" aria-label="${esc(c.name || c.url)} 구독 취소">✕</button></li>`).join('')
     : '<li><span class="hint">아직 구독한 곳이 없어요.</span></li>';
   if (!subCat || !allCats().includes(subCat)) subCat = allCats()[0];
   $('subCat').innerHTML = chipsHtml(allCats(), subCat, 'subcat');
-  $('shortsToggle').checked = !!(subs.settings && subs.settings.hide_shorts === false);
-  $('shortsToggle').disabled = !apiKey;
+  $('subMode').innerHTML = SMODES.map(([k, t]) => `<button type="button" role="radio" aria-checked="${k === subMode}" class="${k === subMode ? 'on' : ''}" data-smode="${k}">${t}</button>`).join('');
+  $('subModeRow').hidden = !isYtUrl($('subUrl').value);
   $('feedInfo').textContent = feed.errors && feed.errors.length ? '가져오지 못한 곳: ' + feed.errors.map(x => x.channel).join(', ') : '';
 }
 $('subCat').addEventListener('click', e => {
@@ -526,16 +535,26 @@ $('subAdd').addEventListener('click', () => {
   if (!/^https?:\/\//.test(u)) u = 'https://' + u;
   if ((subs.channels || []).some(c => c.url === u)) { toast('이미 구독 중이에요'); return; }
   $('subUrl').value = '';
-  putSubs([...(subs.channels || []), {url: u, category: subCat}], '구독했어요');
+  putSubs([...(subs.channels || []), {url: u, category: subCat, ...(isYtUrl(u) && {shorts: subMode})}], '구독했어요');
+  $('subModeRow').hidden = true;
+});
+$('subUrl').addEventListener('input', () => { $('subModeRow').hidden = !isYtUrl($('subUrl').value); });
+$('subMode').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  subMode = b.dataset.smode; renderSubs();
 });
 $('subList').addEventListener('click', e => {
+  const cy = e.target.closest('button[data-cyc]');
+  if (cy) {
+    const i = +cy.dataset.cyc, c = subs.channels[i];
+    const next = SMODES[(SMODES.findIndex(x => x[0] === chMode(c)) + 1) % SMODES.length][0];
+    const ch = subs.channels.map((x, j) => j === i ? {...x, shorts: next} : x);
+    putSubs(ch, `'${c.name || c.url}': ${modeName(next)} 가져와요`);
+    return;
+  }
   const b = e.target.closest('button[data-unsub]'); if (!b) return;
   const ch = subs.channels.filter((c, i) => i !== +b.dataset.unsub);
   putSubs(ch, '구독을 취소했어요');
-});
-$('shortsToggle').addEventListener('change', e => {
-  const on = e.target.checked;
-  putSubs(subs.channels || [], on ? '이제 쇼츠도 가져와요' : '이제 쇼츠는 빼고 가져와요', {hide_shorts: !on});
 });
 $('subRefresh').addEventListener('click', async () => {
   if (!apiKey) { toast('연결 키를 먼저 넣어 주세요'); return; }
