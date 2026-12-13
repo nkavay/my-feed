@@ -57,6 +57,16 @@ function decode(s) {
       e[0] === '#' ? String.fromCodePoint(e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : +e.slice(1)) : ENT[e.toLowerCase()] ?? m);
 }
 const stripTags = s => decode(String(s || '').replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1').replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, ' ')).replace(/[ \t]+/g, ' ').trim();
+/* ---------- 사진 ---------- */
+// Cloudflare KV 무료 용량은 1GB. 사진만 크기가 있으니, 저장한 사진 크기를 더해 사용량으로 쓴다
+const STORAGE_LIMIT = 1024 * 1024 * 1024;
+const MAX_PHOTO = 5 * 1024 * 1024;
+const usageOf = state => {
+  const photos = state.links.filter(l => l.type === 'photo');
+  return { bytes: photos.reduce((n, l) => n + (l.bytes || 0), 0), photos: photos.reduce((n, l) => n + (l.photos || []).length, 0), limit: STORAGE_LIMIT };
+};
+const delPhotos = (env, ids) => Promise.all((ids || []).map(id => env.DB.delete('img:' + id)));
+
 const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 
 /* ---------- 링크 해석 (index.html의 parseUrl과 같은 규칙) ---------- */
@@ -239,20 +249,62 @@ async function handle(req, env, ctx) {
   const path = url.pathname.replace(/\/+$/, '') || '/';
   if (path === '/') return text(req, '내 피드 저장소');
 
-  const body = ['POST', 'PUT', 'PATCH'].includes(req.method) ? await readBody(req) : {};
   const auth = (req.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '');
+  const photoUp = path === '/photos' && req.method === 'POST';
+  const body = ['POST', 'PUT', 'PATCH'].includes(req.method) && !photoUp ? await readBody(req) : {};
   const key = auth || body.key || url.searchParams.get('key') || '';
   if (!env.API_KEY || !safeEqual(String(key), env.API_KEY)) return json(req, { error: '키가 맞지 않아요' }, 401);
+
+  // 사진 올리기: 본문이 사진 파일 그대로. 링크로 묶기 전까지는 사용량에 안 잡힌다
+  if (photoUp) {
+    const type = req.headers.get('Content-Type') || '';
+    if (!type.startsWith('image/')) return json(req, { error: '사진 파일이 아니에요' }, 400);
+    const buf = await req.arrayBuffer();
+    if (!buf.byteLength) return json(req, { error: '빈 파일이에요' }, 400);
+    if (buf.byteLength > MAX_PHOTO) return json(req, { error: '사진이 너무 커요 (5MB까지)' }, 413);
+    const pending = Number(url.searchParams.get('pending') || 0);
+    const u = usageOf(await load(env, 'state', DEFAULT_STATE));
+    if (u.bytes + pending + buf.byteLength > STORAGE_LIMIT) return json(req, { error: '저장 공간이 꽉 찼어요. 안 쓰는 사진을 지워 주세요', full: true, usage: u }, 507);
+    const id = crypto.randomUUID();
+    await env.DB.put('img:' + id, buf, { metadata: { type, size: buf.byteLength } });
+    return json(req, { ok: true, id, size: buf.byteLength });
+  }
+  const im = path.match(/^\/(?:img|photos)\/([\w-]+)$/);
+  if (im && req.method === 'GET') {
+    const { value, metadata } = await env.DB.getWithMetadata('img:' + im[1], 'arrayBuffer');
+    if (!value) return json(req, { error: '없는 사진이에요' }, 404);
+    return new Response(value, { headers: { 'Content-Type': (metadata && metadata.type) || 'image/jpeg', 'Cache-Control': 'private, max-age=31536000, immutable', ...cors(req) } });
+  }
+  // 링크로 묶지 않고 그만둔 사진 지우기
+  if (im && req.method === 'DELETE') {
+    const state = await load(env, 'state', DEFAULT_STATE);
+    if (state.links.some(l => (l.photos || []).includes(im[1]))) return json(req, { error: '북마크에 쓰는 사진이에요' }, 409);
+    await delPhotos(env, [im[1]]);
+    return json(req, { ok: true });
+  }
+  if (path === '/usage' && req.method === 'GET') return json(req, usageOf(await load(env, 'state', DEFAULT_STATE)));
 
   // 단축어용: 카테고리를 한 줄에 하나씩
   if (path === '/cats' && req.method === 'GET') return text(req, (await load(env, 'state', DEFAULT_STATE)).cats.join('\n'));
 
   if (path === '/state' && req.method === 'GET') {
     const [state, subs, feed] = await Promise.all([load(env, 'state', DEFAULT_STATE), load(env, 'subs', DEFAULT_SUBS), env.DB.get('feed', 'json')]);
-    return json(req, { ...state, subs, feed: feed || { items: [], updated: null, errors: [] } });
+    return json(req, { ...state, subs, feed: feed || { items: [], updated: null, errors: [] }, usage: usageOf(state) });
   }
 
   // 링크 저장 (앱, 단축어 공용)
+  if (path === '/save' && req.method === 'POST' && body.type === 'photo') {
+    const state = await load(env, 'state', DEFAULT_STATE);
+    const photos = (Array.isArray(body.photos) ? body.photos : []).filter(x => x && /^[\w-]+$/.test(x.id)).slice(0, 20);
+    if (!photos.length) return json(req, { error: '사진이 없어요' }, 400);
+    let cat = String(body.cat || '').trim() || (state.cats.includes('기타') ? '기타' : state.cats[0] || '기타');
+    if (!state.cats.includes(cat)) state.cats.push(cat);
+    const id = newId();
+    const link = { id, added: Date.now(), done: false, url: 'photo:' + id, type: 'photo', ref: '', photos: photos.map(x => x.id), ratio: Number(photos[0].ratio) || 1, bytes: photos.reduce((n, x) => n + (Number(x.size) || 0), 0), cat, title: String(body.title || '').trim(), memo: String(body.memo || '').trim() };
+    state.links.push(link);
+    await store(env, 'state', state);
+    return json(req, { ok: true, link, usage: usageOf(state), message: '사진을 저장했어요' });
+  }
   if (path === '/save' && req.method === 'POST') {
     const p = parseUrl(body.url || body.text || body.input);
     if (!p) return json(req, { error: '링크를 찾지 못했어요' }, 400);
@@ -274,15 +326,15 @@ async function handle(req, env, ctx) {
     const state = await load(env, 'state', DEFAULT_STATE);
     const i = state.links.findIndex(l => l.id === lm[1]);
     if (i < 0) return json(req, { error: '없는 링크예요' }, 404);
-    if (req.method === 'DELETE') state.links.splice(i, 1);
+    if (req.method === 'DELETE') { const [gone] = state.links.splice(i, 1); if (gone.photos) await delPhotos(env, gone.photos); }
     else {
       const l = state.links[i];
       for (const k of ['cat', 'memo', 'title', 'done']) if (k in body) l[k] = body[k];
-      if (body.url && body.url !== l.url) { const p = parseUrl(body.url); if (p) Object.assign(l, { url: p.url, type: p.type, ref: p.ref }); }
+      if (body.url && body.url !== l.url && l.type !== 'photo') { const p = parseUrl(body.url); if (p) Object.assign(l, { url: p.url, type: p.type, ref: p.ref }); }
       if (l.cat && !state.cats.includes(l.cat)) state.cats.push(l.cat);
     }
     await store(env, 'state', state);
-    return json(req, { ok: true, link: state.links[i] || null });
+    return json(req, { ok: true, link: state.links[i] || null, usage: usageOf(state) });
   }
 
   if (path === '/cats' && req.method === 'PUT') {

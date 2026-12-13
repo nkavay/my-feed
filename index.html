@@ -75,6 +75,33 @@ textarea{min-height:72px;resize:vertical}
 .bar .pill{text-decoration:none;min-height:0;height:26px;padding:0 10px;border:1px solid var(--line);border-radius:999px;color:var(--ink);font-size:12px;font-weight:500}
 .bar .pill[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--bg)}
 .media.short{aspect-ratio:9/16;width:62%;margin:0 auto}
+.media.photo{background:var(--card)}
+.slides{display:flex;width:100%;height:100%;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain}
+.slides::-webkit-scrollbar{display:none}
+.slides img{flex:none;width:100%;height:100%;object-fit:contain;scroll-snap-align:center;scroll-snap-stop:always}
+.slides img:not([src]){background:var(--card)}
+.media .count{position:absolute;top:10px;right:10px;background:rgba(0,0,0,.55);color:#fff;font-size:11px;font-weight:600;padding:3px 8px;border-radius:999px;pointer-events:none}
+.photowrap .dots{display:flex;justify-content:center;gap:5px;margin-top:8px}
+.photowrap .dots i{width:6px;height:6px;border-radius:50%;background:var(--line)}
+.photowrap .dots i.on{background:var(--ink)}
+.seg{display:flex;background:var(--card);border-radius:10px;padding:3px;margin:0 0 6px}
+.seg button{flex:1;height:32px;border:0;border-radius:8px;background:none;font-size:14px;font-weight:600;color:var(--sub)}
+.seg button[aria-selected=true]{background:var(--bg);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.sub{font-weight:400;color:var(--sub);font-size:12px}
+.thumbs{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:4px}
+.thumbs > *{position:relative;aspect-ratio:1;border-radius:8px;overflow:hidden;background:var(--card)}
+.thumbs img{width:100%;height:100%;object-fit:cover;display:block}
+.thumbs .x{position:absolute;top:3px;right:3px;width:22px;height:22px;border-radius:50%;border:0;background:rgba(0,0,0,.6);color:#fff;font-size:12px;line-height:22px;padding:0}
+.thumbs .addph{border:1.5px dashed var(--line);display:grid;place-items:center;color:var(--sub);font-size:12px;font-weight:600;background:var(--bg)}
+.meter{height:8px;border-radius:4px;background:var(--line);overflow:hidden}
+.meter i{display:block;height:100%;background:var(--ink);border-radius:4px}
+.meter.warn i{background:#c0392b}
+.chipwrap{position:relative}
+.chips.open{flex-wrap:wrap;overflow:visible;padding-right:52px}
+.chipmore{position:absolute;right:0;top:0;width:48px;height:46px;border:0;padding:0 6px 0 14px;display:grid;place-items:center;background:linear-gradient(to right,transparent,var(--bg) 14px);color:var(--ink)}
+.chipmore[hidden]{display:none}
+.chipmore[aria-expanded=true] svg{transform:rotate(180deg)}
+.chips:not(.open){padding-right:48px}
 .lbl{font-size:13px;font-weight:600;margin:12px 0 6px}
 .lbl small{font-weight:400;color:var(--sub);font-size:12px;margin-left:4px}
 .catlist .mode{font-size:12px;color:var(--sub);margin-left:6px}
@@ -130,16 +157,28 @@ a.media{display:block}
     <button role="tab" id="tabSaved" aria-selected="false">북마크</button>
   </div>
 </header>
-<nav class="chips" id="chips" aria-label="카테고리"></nav>
+<div class="chipwrap"><nav class="chips" id="chips" aria-label="카테고리"></nav><button type="button" id="chipMore" class="chipmore" aria-label="카테고리 모두 보기" aria-expanded="false" hidden><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div>
 <main id="list"></main>
 <button class="fab" id="openAdd" aria-label="링크 추가">+</button>
 
 <dialog id="addDlg">
   <form id="addForm" method="dialog">
     <h2 id="addTitle">링크 저장</h2>
-    <label for="fUrl">링크</label>
-    <input id="fUrl" type="url" inputmode="url" placeholder="인스타·유튜브·블로그 주소 붙여넣기" required>
-    <p class="hint" id="fKind"></p>
+    <div class="seg" id="fMode" role="tablist" aria-label="저장할 것">
+      <button type="button" role="tab" data-mode="link" aria-selected="true">링크</button>
+      <button type="button" role="tab" data-mode="photo" aria-selected="false">사진</button>
+    </div>
+    <div id="urlBox">
+      <label for="fUrl">링크</label>
+      <input id="fUrl" type="url" inputmode="url" placeholder="인스타·유튜브·블로그 주소 붙여넣기">
+      <p class="hint" id="fKind"></p>
+    </div>
+    <div id="photoBox" hidden>
+      <label>사진 <small class="sub">최대 20장 · 화면용 크기로 줄여서 저장돼요</small></label>
+      <div class="thumbs" id="fThumbs"></div>
+      <input type="file" id="fPhotos" accept="image/*" multiple hidden>
+      <p class="hint" id="fPhotoInfo"></p>
+    </div>
     <label for="fTitle">제목</label>
     <input id="fTitle" placeholder="유튜브는 자동으로 채워져요">
     <label id="fCatLabel">카테고리</label>
@@ -183,9 +222,14 @@ a.media{display:block}
       <button type="button" id="addCat" style="flex:1">추가</button>
     </div>
   </section>
+  <section class="sec" id="useSec">
+    <h3>저장 공간</h3>
+    <div class="meter" role="progressbar" aria-label="저장 공간 사용량" aria-valuemin="0" aria-valuemax="100" id="useMeter"><i id="useBar"></i></div>
+    <p class="hint" id="useInfo"></p>
+  </section>
   <section class="sec">
     <h3>백업</h3>
-    <p class="hint">저장한 링크와 구독은 Cloudflare 저장소에 자동으로 보관돼요. 백업 파일은 만일을 위한 거예요.</p>
+    <p class="hint">저장한 링크와 구독은 Cloudflare 저장소에 자동으로 보관돼요. 백업 파일은 만일을 위한 거예요. 사진은 백업 파일에 들어가지 않아요.</p>
     <div class="row" style="margin-top:10px">
       <button type="button" id="exportBtn">백업 받기</button>
       <button type="button" id="importBtn">백업 불러오기</button>
@@ -214,13 +258,14 @@ let db = {cats: DEFAULT_CATS.slice(), links: [], seen: {}};
 try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && s.links) db = Object.assign(db, s); } catch (e) {}
 let feed = {items: [], updated: null, errors: []};
 let subs = {settings: {}, channels: []};
-try { const c = JSON.parse(localStorage.getItem(CACHE)); if (c) { feed = c.feed || feed; subs = c.subs || subs; } } catch (e) {}
+let usage = null; // 저장 공간 {bytes, photos, limit}
+try { const c = JSON.parse(localStorage.getItem(CACHE)); if (c) { feed = c.feed || feed; subs = c.subs || subs; usage = c.usage || null; } } catch (e) {}
 let apiKey = localStorage.getItem(KEYNAME) || '';
 
 const save = () => {
   try {
     localStorage.setItem(KEY, JSON.stringify(db));
-    localStorage.setItem(CACHE, JSON.stringify({feed, subs}));
+    localStorage.setItem(CACHE, JSON.stringify({feed, subs, usage}));
   } catch (e) { toast('저장 공간에 쓸 수 없어요'); }
 };
 
@@ -229,13 +274,14 @@ let cat = '전체';
 let showAll = false;
 // 종류 고르기 (탭마다 따로)
 let kindSel = {feed: 'all', saved: 'all'};
-const KINDS = [['all', '전체'], ['yt', '유튜브 (영상+쇼츠)'], ['short', '유튜브 쇼츠'], ['blog', '블로그'], ['ig', '인스타그램'], ['etc', '기타 링크']];
+const KINDS = [['all', '전체'], ['yt', '유튜브 (영상+쇼츠)'], ['short', '유튜브 쇼츠'], ['blog', '블로그'], ['ig', '인스타그램'], ['photo', '사진'], ['etc', '기타 링크']];
 const isBlogUrl = u => /blog\.naver\.com|\.tistory\.com|brunch\.co\.kr|velog\.io|medium\.com|blogspot\.|wordpress\.|substack\.com|\/\/blog\.|\/blog\//i.test(u || '');
 // 한 항목이 어떤 종류인지: 유튜브 쇼츠는 'yt'와 'short' 둘 다에 들어간다
 function kindsOf(x, saved) {
   if (saved) {
     if (x.type === 'yt') return /\/shorts\//.test(x.url) ? ['yt', 'short'] : ['yt'];
     if (x.type === 'ig') return ['ig'];
+    if (x.type === 'photo') return ['photo'];
     return [isBlogUrl(x.url) ? 'blog' : 'etc'];
   }
   if (x.kind === 'yt') return x.short ? ['yt', 'short'] : ['yt'];
@@ -281,8 +327,8 @@ async function sync() {
     if (!db.migrated && db.links.length) await api('/import', 'POST', {links: db.links, cats: db.cats});
     const s = await api('/state');
     db.cats = s.cats; db.links = s.links; db.migrated = true;
-    feed = s.feed || feed; subs = s.subs || subs;
-    save(); render();
+    feed = s.feed || feed; subs = s.subs || subs; usage = s.usage || usage;
+    save(); render(); warnUsage();
   } catch (e) { toast(e.message || '저장소에 연결하지 못했어요'); render(); }
 }
 
@@ -327,6 +373,7 @@ function renderChips() {
   const cats = ['전체', ...allCats()];
   if (!cats.includes(cat)) cat = '전체';
   $('chips').innerHTML = cats.map(c => `<button aria-pressed="${c === cat}" data-cat="${esc(c)}">${esc(c)}</button>`).join('');
+  if (typeof fitChips === 'function') requestAnimationFrame(fitChips);
 }
 
 function renderFeed() {
@@ -375,7 +422,8 @@ function renderSaved() {
   } else {
     h += list.map(l => {
       let media;
-      if (l.type === 'ig') media = `<div class="media ig"${igHeights[l.ref] ? ` style="height:${igHeights[l.ref]}px"` : ''}><iframe loading="lazy" data-ref="${esc(l.ref)}" src="https://www.instagram.com/${esc(l.ref)}/embed/captioned/" title="인스타그램 게시물" scrolling="no" allowtransparency="true"></iframe></div>`;
+      if (l.type === 'photo') media = photoMedia(l);
+      else if (l.type === 'ig') media = `<div class="media ig"${igHeights[l.ref] ? ` style="height:${igHeights[l.ref]}px"` : ''}><iframe loading="lazy" data-ref="${esc(l.ref)}" src="https://www.instagram.com/${esc(l.ref)}/embed/captioned/" title="인스타그램 게시물" scrolling="no" allowtransparency="true"></iframe></div>`;
       else if (l.type === 'yt') media = ytMedia(l.ref, undefined, /\/shorts\//.test(l.url));
       else media = `<a class="link" href="${esc(l.url)}" target="_blank" rel="noopener"><strong>${esc(l.ref)}</strong><span class="meta">${esc(l.url)}</span></a>`;
       return `<article class="item${l.done ? ' done' : ''}">
@@ -385,7 +433,7 @@ function renderSaved() {
         <div class="acts">
           <button data-done="${esc(l.id)}" class="${l.done ? 'on' : ''}">${l.done ? '보관됨' : '다 봤어요'}</button>
           <button data-edit="${esc(l.id)}">수정</button>
-          <a href="${esc(l.url)}" target="_blank" rel="noopener">원본</a>
+          ${l.type === 'photo' ? '' : `<a href="${esc(l.url)}" target="_blank" rel="noopener">원본</a>`}
           <button data-del="${esc(l.id)}">삭제</button>
         </div></article>`;
     }).join('');
@@ -400,7 +448,85 @@ function render() {
   $('newCount').hidden = !n; $('newCount').textContent = n;
   renderChips();
   tab === 'feed' ? renderFeed() : renderSaved();
+  watchPhotos();
 }
+
+/* ---- 사진 북마크: 옆으로 넘겨 보기 ---- */
+function photoMedia(l) {
+  const ids = l.photos || [], n = ids.length;
+  const ratio = Math.min(1.91, Math.max(0.8, l.ratio || 1)); // 인스타처럼 4:5 ~ 1.91:1 사이
+  return `<div class="photowrap"><div class="media photo" style="aspect-ratio:${ratio}">
+    <div class="slides" data-n="${n}">${ids.map((id, i) => `<img data-pid="${esc(id)}" alt="사진 ${i + 1}/${n}">`).join('')}</div>
+    ${n > 1 ? `<span class="count">1/${n}</span>` : ''}
+  </div>${n > 1 ? `<div class="dots">${ids.map((_, i) => `<i${i ? '' : ' class="on"'}></i>`).join('')}</div>` : ''}</div>`;
+}
+// 사진은 연결 키가 있어야 받을 수 있어서, 직접 받아 화면에 붙인다 (한 번 받은 건 기억)
+const photoUrls = new Map();
+async function loadPhoto(img) {
+  const id = img.dataset.pid;
+  if (photoUrls.has(id)) { img.src = photoUrls.get(id); return; }
+  if (!apiKey || img.dataset.loading) return;
+  img.dataset.loading = '1';
+  try {
+    const r = await fetch(API + '/photos/' + id, {headers: {Authorization: 'Bearer ' + apiKey}});
+    if (!r.ok) throw 0;
+    const u = URL.createObjectURL(await r.blob());
+    photoUrls.set(id, u);
+    document.querySelectorAll(`img[data-pid="${CSS.escape(id)}"]`).forEach(x => { x.src = u; });
+  } catch (e) { img.classList.add('broken'); }
+}
+const photoObs = 'IntersectionObserver' in window ? new IntersectionObserver(es => es.forEach(e => {
+  if (!e.isIntersecting) return;
+  photoObs.unobserve(e.target);
+  e.target.querySelectorAll('img[data-pid]').forEach(loadPhoto); // 보이기 시작하면 그 게시물 사진을 모두 받는다
+}), {rootMargin: '400px 0px'}) : null;
+function watchPhotos() {
+  document.querySelectorAll('#list .media.photo').forEach(m => {
+    m.querySelectorAll('img[data-pid]').forEach(img => { if (photoUrls.has(img.dataset.pid)) img.src = photoUrls.get(img.dataset.pid); });
+    photoObs ? photoObs.observe(m) : m.querySelectorAll('img[data-pid]').forEach(loadPhoto);
+  });
+}
+// 넘길 때 몇 번째인지 표시
+$('list').addEventListener('scroll', e => {
+  const sl = e.target;
+  if (!sl.classList || !sl.classList.contains('slides')) return;
+  const i = Math.round(sl.scrollLeft / sl.clientWidth), m = sl.closest('.photowrap');
+  const c = m.querySelector('.count'); if (c) c.textContent = `${i + 1}/${sl.dataset.n}`;
+  m.querySelectorAll('.dots i').forEach((d, j) => d.classList.toggle('on', j === i));
+}, true);
+
+/* ---- 저장 공간 ---- */
+const fmtBytes = b => b >= 1024 ** 3 ? +(b / 1024 ** 3).toFixed(2) + 'GB' : b >= 1024 ** 2 ? (b / 1024 ** 2).toFixed(1) + 'MB' : Math.max(0, Math.round(b / 1024)) + 'KB';
+function renderUsage() {
+  const sec = $('useSec');
+  if (!apiKey || !usage) { sec.hidden = true; return; }
+  sec.hidden = false;
+  const pct = Math.min(100, usage.bytes / usage.limit * 100);
+  $('useBar').style.width = Math.max(pct, usage.bytes ? 1 : 0) + '%';
+  $('useMeter').setAttribute('aria-valuenow', Math.round(pct));
+  $('useMeter').classList.toggle('warn', pct >= 80);
+  $('useInfo').textContent = `사진 ${usage.photos}장 · ${fmtBytes(usage.bytes)} / ${fmtBytes(usage.limit)} 사용` +
+    (pct >= 100 ? ' · 꽉 찼어요. 안 쓰는 사진 북마크를 지워 주세요' : pct >= 80 ? ' · 거의 찼어요' : '');
+}
+// 80%가 넘으면 앱을 열 때 한 번 알려 준다
+function warnUsage() {
+  if (!usage || usage.bytes / usage.limit < 0.8 || sessionStorage.getItem('myfeed.warned')) return;
+  sessionStorage.setItem('myfeed.warned', '1');
+  setTimeout(() => toast(usage.bytes >= usage.limit ? '저장 공간이 꽉 찼어요. 설정에서 확인해 주세요' : `저장 공간이 ${Math.round(usage.bytes / usage.limit * 100)}% 찼어요`), 600);
+}
+
+/* ---- 카테고리 칩 펼쳐 보기 ---- */
+let chipsOpen = false;
+function fitChips() {
+  const c = $('chips');
+  c.classList.toggle('open', chipsOpen);
+  const more = chipsOpen || c.scrollWidth > c.clientWidth + 2;
+  $('chipMore').hidden = !more;
+  $('chipMore').setAttribute('aria-expanded', chipsOpen);
+  $('chipMore').setAttribute('aria-label', chipsOpen ? '카테고리 접기' : '카테고리 모두 보기');
+}
+$('chipMore').addEventListener('click', () => { chipsOpen = !chipsOpen; fitChips(); });
+addEventListener('resize', fitChips);
 
 /* ---- 추가 / 수정 ---- */
 let editing = null;
@@ -411,9 +537,95 @@ $('fCat').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
   pickCat = b.dataset.pick; renderPick();
 });
+/* 링크 / 사진 고르기 */
+let mode = 'link', picked = []; // picked: [{blob, url, ratio, size}]
+function setMode(m) {
+  mode = m;
+  document.querySelectorAll('#fMode button').forEach(b => b.setAttribute('aria-selected', b.dataset.mode === m));
+  $('urlBox').hidden = m !== 'link';
+  $('photoBox').hidden = m !== 'photo';
+  $('fMode').hidden = !!editing;
+  if (!editing) $('addTitle').textContent = m === 'photo' ? '사진 저장' : '링크 저장';
+  $('fTitle').placeholder = m === 'photo' ? '어떤 사진인지 (선택)' : apiKey ? '비워 두면 자동으로 채워져요' : '유튜브는 자동으로 채워져요';
+  renderThumbs();
+}
+$('fMode').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setMode(b.dataset.mode); });
+function renderThumbs() {
+  if (editing && editing.type === 'photo') {
+    $('fThumbs').innerHTML = (editing.photos || []).map(id => `<div><img data-pid="${esc(id)}" alt=""></div>`).join('');
+    $('fThumbs').querySelectorAll('img').forEach(loadPhoto);
+    $('fPhotoInfo').textContent = '사진은 바꿀 수 없어요. 제목·카테고리·메모만 고칠 수 있어요.';
+    return;
+  }
+  $('fThumbs').innerHTML = picked.map((p, i) => `<div><img src="${p.url}" alt="고른 사진 ${i + 1}"><button type="button" class="x" data-unpick="${i}" aria-label="사진 ${i + 1} 빼기">✕</button></div>`).join('') +
+    (picked.length < 20 ? `<button type="button" class="addph" id="pickBtn">＋ 사진</button>` : '');
+  $('fPhotoInfo').textContent = picked.length ? `${picked.length}장 · ${fmtBytes(picked.reduce((n, p) => n + p.size, 0))}` : '';
+}
+$('fThumbs').addEventListener('click', e => {
+  if (e.target.closest('#pickBtn')) { $('fPhotos').click(); return; }
+  const x = e.target.closest('[data-unpick]');
+  if (x) { const [g] = picked.splice(+x.dataset.unpick, 1); URL.revokeObjectURL(g.url); renderThumbs(); }
+});
+// 화면에서 보기 좋은 크기(긴 쪽 1600px)로 줄인 JPEG로 바꾼다
+function shrink(file) {
+  return new Promise((ok, fail) => {
+    const img = new Image(), src = URL.createObjectURL(file);
+    img.onload = () => {
+      const k = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight));
+      const w = Math.round(img.naturalWidth * k), h = Math.round(img.naturalHeight * k);
+      const c = document.createElement('canvas'); c.width = w; c.height = h;
+      c.getContext('2d').drawImage(img, 0, 0, w, h);
+      URL.revokeObjectURL(src);
+      c.toBlob(b => b ? ok({blob: b, url: URL.createObjectURL(b), ratio: w / h, size: b.size}) : fail(), 'image/jpeg', 0.82);
+    };
+    img.onerror = () => { URL.revokeObjectURL(src); fail(); };
+    img.src = src;
+  });
+}
+$('fPhotos').addEventListener('change', async e => {
+  const files = [...e.target.files].slice(0, 20 - picked.length);
+  e.target.value = '';
+  if (!files.length) return;
+  $('fPhotoInfo').textContent = '사진 준비하는 중…';
+  let bad = 0;
+  for (const f of files) { try { picked.push(await shrink(f)); } catch (err) { bad++; } }
+  renderThumbs();
+  if (bad) toast(`${bad}장은 열 수 없는 사진이라 뺐어요`);
+});
+function clearPicked() { picked.forEach(p => URL.revokeObjectURL(p.url)); picked = []; }
+async function uploadPhoto(p, pending) {
+  const r = await fetch(API + '/photos?pending=' + pending, {method: 'POST', headers: {Authorization: 'Bearer ' + apiKey, 'Content-Type': 'image/jpeg'}, body: p.blob});
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) { if (j.usage) usage = j.usage; throw new Error(r.status === 401 ? '연결 키가 맞지 않아요' : j.error || '사진을 올리지 못했어요'); }
+  return j;
+}
+async function savePhotos(data) {
+  if (!apiKey) { toast('사진은 연결 키를 넣은 뒤 저장할 수 있어요'); return; }
+  const list = picked.slice(); picked = [];
+  const done = [];
+  try {
+    for (const [i, p] of list.entries()) {
+      toast(`사진 올리는 중… ${i + 1}/${list.length}`);
+      const j = await uploadPhoto(p, done.reduce((n, x) => n + x.size, 0));
+      done.push({id: j.id, size: j.size, ratio: p.ratio});
+    }
+    const r = await api('/save', 'POST', {type: 'photo', photos: done, cat: data.cat, title: data.title, memo: data.memo});
+    db.links.push(r.link); usage = r.usage || usage;
+    if (!db.cats.includes(r.link.cat)) db.cats.push(r.link.cat);
+    list.forEach((p, i) => photoUrls.set(done[i].id, p.url)); // 올린 사진은 바로 보이게
+    save(); render(); toast(`사진 ${done.length}장을 저장했어요`); warnUsage();
+  } catch (e) {
+    // 중간에 실패하면 이미 올린 사진은 지운다
+    done.forEach(x => api('/photos/' + x.id, 'DELETE').catch(() => {}));
+    list.forEach(p => URL.revokeObjectURL(p.url));
+    toast(e.message || '사진을 저장하지 못했어요');
+  }
+}
+
 function openAdd(prefill = {}, link = null) {
   editing = link;
-  $('addTitle').textContent = link ? '링크 수정' : '링크 저장';
+  $('addTitle').textContent = link ? (link.type === 'photo' ? '사진 수정' : '링크 수정') : '링크 저장';
+  clearPicked();
   $('fUrl').value = link ? link.url : (prefill.url || '');
   $('fTitle').value = link ? (link.title || '') : (prefill.title || '');
   $('fTitle').placeholder = apiKey ? '비워 두면 자동으로 채워져요' : '유튜브는 자동으로 채워져요';
@@ -421,6 +633,7 @@ function openAdd(prefill = {}, link = null) {
   renderPick();
   $('fMemo').value = link ? (link.memo || '') : (prefill.memo || '');
   showKind();
+  setMode(link && link.type === 'photo' ? 'photo' : 'link');
   $('addDlg').showModal();
 }
 let titleReq = 0;
@@ -450,7 +663,7 @@ const outside = (dlg, e) => {
 // 링크 저장 시트: 적던 내용이 있으면 정말 취소할지 묻는다
 function addDirty() {
   if (editing) return $('fUrl').value !== editing.url || $('fTitle').value !== (editing.title || '') || $('fMemo').value !== (editing.memo || '') || pickCat !== editing.cat;
-  return !!($('fUrl').value.trim() || $('fTitle').value.trim() || $('fMemo').value.trim());
+  return !!(picked.length || $('fUrl').value.trim() || $('fTitle').value.trim() || $('fMemo').value.trim());
 }
 function askCloseAdd() {
   if (!addDirty() || confirm(editing ? '수정을 취소할까요?' : '저장을 취소할까요?')) $('addDlg').close();
@@ -459,6 +672,19 @@ $('addDlg').addEventListener('click', e => { if (outside($('addDlg'), e)) askClo
 $('addDlg').addEventListener('cancel', e => { e.preventDefault(); askCloseAdd(); });
 $('addForm').addEventListener('submit', async e => {
   e.preventDefault();
+  if (mode === 'photo') {
+    const meta = {cat: pickCat || allCats()[0], title: $('fTitle').value.trim(), memo: $('fMemo').value.trim()};
+    if (editing) {
+      const was = editing; $('addDlg').close();
+      Object.assign(was, meta); save(); render(); toast('수정했어요');
+      remote('/links/' + was.id, 'PATCH', meta);
+      return;
+    }
+    if (!picked.length) { toast('사진을 골라 주세요'); return; }
+    $('addDlg').close(); tab = 'saved'; showAll = false; render();
+    savePhotos(meta);
+    return;
+  }
   const p = parseUrl($('fUrl').value);
   if (!p) { toast('링크 주소를 확인해주세요'); return; }
   const data = {url: p.url, type: p.type, ref: p.ref, cat: pickCat || allCats()[0], title: $('fTitle').value.trim(), memo: $('fMemo').value.trim()};
@@ -508,10 +734,15 @@ $('list').addEventListener('click', e => {
   const l = db.links.find(x => x.id === (d.done || d.edit || d.del)); if (!l) return;
   if (d.done) { l.done = !l.done; save(); render(); toast(l.done ? '보관했어요' : '다시 꺼냈어요'); remote('/links/' + l.id, 'PATCH', {done: l.done}); }
   if (d.edit) openAdd({}, l);
-  if (d.del) { db.links = db.links.filter(x => x !== l); save(); render(); toast('삭제했어요'); remote('/links/' + l.id, 'DELETE'); }
+  if (d.del) {
+    if (l.type === 'photo' && !confirm(`사진 ${(l.photos || []).length}장을 지울까요? 저장소에서도 지워져요.`)) return;
+    db.links = db.links.filter(x => x !== l); save(); render(); toast('삭제했어요');
+    remote('/links/' + l.id, 'DELETE').then(r => { if (r && r.usage) { usage = r.usage; save(); } });
+  }
 });
 
 $('chips').addEventListener('click', e => {
+  if (chipsOpen && e.target.closest('button')) chipsOpen = false; // 고르면 다시 접는다
   const b = e.target.closest('button'); if (!b) return;
   cat = b.dataset.cat; render();
 });
@@ -672,7 +903,7 @@ function doRename(i) {
   save(); renderCats(); renderSubs(); render(); toast('이름을 바꿨어요');
   remote('/cats/rename', 'POST', {from, to});
 }
-function renderSettings() { renaming = -1; renderKey(); renderSubs(); renderCats(); }
+function renderSettings() { renaming = -1; renderKey(); renderSubs(); renderCats(); renderUsage(); }
 $('openSet').addEventListener('click', () => { renderSettings(); $('setDlg').showModal(); });
 // 설정 시트는 바로 저장되니 바깥을 누르면 그냥 닫는다
 $('setDlg').addEventListener('click', e => { if (outside($('setDlg'), e)) $('setX').click(); });
