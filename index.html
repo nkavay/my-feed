@@ -3,15 +3,16 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>내 피드</title>
-<meta name="theme-color" content="#ff5a3c">
+<title>my feed</title>
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#111111" media="(prefers-color-scheme: dark)">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-192.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#fff,#111);--ink:light-dark(#141414,#f2f2f2);--sub:light-dark(#6b6b6b,#a3a3a3);--line:light-dark(#ececec,#262626);--card:light-dark(#f6f6f6,#1b1b1b);--acc:#ff5a3c}
+:root{color-scheme:light dark;--bg:light-dark(#fff,#111);--ink:light-dark(#141414,#f2f2f2);--sub:light-dark(#6b6b6b,#a3a3a3);--line:light-dark(#ececec,#262626);--card:light-dark(#f6f6f6,#1b1b1b);--acc:var(--ink)}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Noto Sans KR",system-ui,sans-serif;overflow-x:clip;padding-bottom:calc(96px + env(safe-area-inset-bottom))}
 button,input,select,textarea{font:inherit;color:inherit}
@@ -19,12 +20,13 @@ button{cursor:pointer}
 :focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 header{position:sticky;top:0;z-index:5;background:var(--bg);padding:calc(10px + env(safe-area-inset-top)) 16px 0;border-bottom:1px solid var(--line)}
 .top{display:flex;align-items:center;gap:8px}
-h1{font-size:26px;line-height:1.05;margin:0;flex:1;letter-spacing:-.02em}
-.icon{border:0;background:none;width:44px;height:44px;border-radius:50%;font-size:20px}
+h1{font:italic 400 24px/1 "Instrument Serif",Georgia,serif;margin:0;flex:1;letter-spacing:.01em}
+.icon{border:0;background:none;width:44px;height:44px;border-radius:50%;display:inline-grid;place-items:center;color:var(--ink)}
 .tabs{display:flex;gap:4px;margin-top:8px}
 .tabs button{flex:1;border:0;background:none;padding:10px 0 12px;font-weight:700;color:var(--sub);border-bottom:3px solid transparent}
 .tabs button[aria-selected=true]{color:var(--ink);border-color:var(--acc)}
-.tabs b{display:inline-block;min-width:20px;padding:0 6px;margin-left:4px;border-radius:10px;background:var(--acc);color:#fff;font-size:12px;line-height:20px}
+.tabs b[hidden]{display:none}
+.tabs b{display:inline-block;min-width:20px;padding:0 6px;margin-left:4px;border-radius:10px;background:var(--ink);color:var(--bg);font-size:12px;line-height:20px}
 .chips{display:flex;gap:8px;overflow-x:auto;padding:12px 16px;scrollbar-width:none}
 .chips::-webkit-scrollbar{display:none}
 .chips button{flex:none;border:1px solid var(--line);background:var(--bg);border-radius:999px;padding:0 16px;height:38px;white-space:nowrap}
@@ -39,18 +41,18 @@ main{max-width:640px;margin:0 auto;padding:0 16px}
 .media.ig{aspect-ratio:auto;height:620px}
 .play{position:absolute;inset:0;border:0;background:transparent;width:100%}
 .play span{position:absolute;left:50%;top:50%;translate:-50% -50%;width:64px;height:64px;border-radius:50%;background:rgba(0,0,0,.6);color:#fff;font-size:24px;line-height:64px;padding-left:4px}
-.tag{display:inline-block;font-size:13px;font-weight:500;color:var(--acc)}
+.tag{display:inline-block;font-size:12px;font-weight:700;color:var(--ink);letter-spacing:.02em}
 .title{font-weight:700;margin:6px 0 2px;line-height:1.4}
 .meta{font-size:13px;color:var(--sub)}
 .memo{margin:8px 0 0;white-space:pre-wrap}
 .acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
 .acts button,.acts a{color:inherit;border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:0 12px;height:38px;display:inline-flex;align-items:center;font-size:14px;text-decoration:none}
-.acts .on{background:var(--acc);border-color:var(--acc);color:#fff}
+.acts .on{background:var(--ink);border-color:var(--ink);color:var(--bg)}
 .link{display:block;color:inherit;padding:18px;border-radius:12px;background:var(--card);text-decoration:none;word-break:break-all}
 .link strong{display:block;font-size:17px;word-break:keep-all}
 .empty{text-align:center;padding:56px 12px;color:var(--sub)}
 .empty strong{display:block;font-size:22px;color:var(--ink);margin-bottom:6px}
-.fab{position:fixed;right:20px;bottom:calc(20px + env(safe-area-inset-bottom));width:60px;height:60px;border-radius:50%;border:0;background:var(--acc);color:#fff;font-size:32px;line-height:60px;box-shadow:0 6px 20px rgba(255,90,60,.4);z-index:6}
+.fab{position:fixed;right:20px;bottom:calc(20px + env(safe-area-inset-bottom));width:60px;height:60px;border-radius:50%;border:0;background:var(--ink);color:var(--bg);font-size:32px;line-height:60px;box-shadow:0 6px 20px rgba(0,0,0,.25);z-index:6}
 dialog{border:0;border-radius:20px 20px 0 0;width:100%;max-width:640px;margin:auto auto 0;padding:20px 16px calc(20px + env(safe-area-inset-bottom));background:var(--bg);color:var(--ink)}
 dialog::backdrop{background:rgba(0,0,0,.45)}
 dialog h2{margin:0 0 14px;font-size:20px}
@@ -59,7 +61,7 @@ input,select,textarea{width:100%;font-size:16px;padding:12px;border:1px solid va
 textarea{min-height:72px;resize:vertical}
 .row{display:flex;gap:8px;margin-top:18px}
 .row button{flex:1;height:48px;border-radius:12px;border:1px solid var(--line);background:var(--bg);font-weight:700}
-.row .primary{background:var(--acc);border-color:var(--acc);color:#fff}
+.row .primary{background:var(--ink);border-color:var(--ink);color:var(--bg)}
 .hint{font-size:13px;color:var(--sub);margin:6px 0 0}
 .catlist{list-style:none;padding:0;margin:0}
 .catlist li{display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--line)}
@@ -67,7 +69,7 @@ textarea{min-height:72px;resize:vertical}
 .catlist button{border:0;background:none;color:var(--sub);min-width:44px;height:44px}
 .pick{display:flex;flex-wrap:wrap;gap:8px}
 .pick button{border:1px solid var(--line);background:var(--bg);border-radius:999px;padding:0 16px;height:40px;white-space:nowrap}
-.pick button[aria-checked=true]{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:700}
+.pick button[aria-checked=true]{background:var(--ink);border-color:var(--ink);color:var(--bg);font-weight:700}
 .note{margin:2px 0 10px;white-space:pre-wrap;word-break:break-word}
 .note .tag{margin-right:2px}
 .item.done .title{color:var(--sub)}
@@ -81,8 +83,9 @@ a.media{display:block}
 <body>
 <header>
   <div class="top">
-    <h1>내 피드</h1>
-    <button class="icon" id="openSet" aria-label="설정">⚙︎</button>
+    <h1>my feed</h1>
+    <button class="icon" id="backupBtn" aria-label="백업 받기" title="백업 받기"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/></svg></button>
+    <button class="icon" id="openSet" aria-label="설정" title="설정"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
   </div>
   <div class="tabs" role="tablist">
     <button role="tab" id="tabFeed" aria-selected="true">구독 새 글<b id="newCount" hidden></b></button>
@@ -136,7 +139,7 @@ a.media{display:block}
     <button type="button" id="addCat" style="flex:1">추가</button>
   </div>
   <label>백업</label>
-  <p class="hint">저장한 링크와 구독은 내 저장소(Cloudflare)에 보관돼요. 혹시 몰라 가끔 파일로 받아 두면 좋아요.</p>
+  <p class="hint">저장한 링크와 구독은 내 저장소(Cloudflare)에 보관돼요. 혹시 몰라 가끔 위쪽 ↓ 아이콘으로 파일을 받아 두면 좋아요.</p>
   <div class="row" style="margin-top:8px">
     <button type="button" id="exportBtn">백업 받기</button>
     <button type="button" id="importBtn">백업 불러오기</button>
@@ -260,7 +263,7 @@ function renderFeed() {
     (inCat.length ? `<button id="toggleAll">${showAll ? '안 본 것만' : '본 것도 보기'}</button>` : '') + '</div>';
   if (!feed.items.length) {
     h += apiKey
-      ? `<div class="empty"><strong>아직 가져온 새 글이 없어요</strong>설정(⚙︎) → 구독에서 유튜브 채널이나<br>블로그를 추가하면 몇 시간마다 여기에 모여요.</div>`
+      ? `<div class="empty"><strong>아직 가져온 새 글이 없어요</strong>설정(⚙︎) → 구독에서 유튜브 채널이나<br>블로그를 추가하면 매일 아침 6시에 새 글이 모여요.</div>`
       : `<div class="empty"><strong>연결 키를 넣어 주세요</strong>설정(⚙︎) 맨 위에 연결 키를 붙여넣으면<br>구독한 새 글과 저장한 링크가 나와요.</div>`;
   } else if (!list.length) {
     h += `<div class="empty"><strong>새 글을 다 봤어요</strong>오늘은 여기까지. 앱을 닫아도 좋아요.</div>`;
@@ -507,14 +510,17 @@ $('catList').addEventListener('click', e => {
 });
 
 /* ---- 설정: 백업 ---- */
-$('exportBtn').addEventListener('click', () => {
+function exportBackup() {
   const blob = new Blob([JSON.stringify({cats: db.cats, links: db.links, seen: db.seen, subs}, null, 1)], {type: 'application/json'});
   const a = document.createElement('a');
   const d = new Date();
   a.href = URL.createObjectURL(blob);
-  a.download = `내피드-백업-${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}.json`;
+  a.download = `myfeed-backup-${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}.json`;
   a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-});
+  toast('백업 파일을 받았어요');
+}
+$('exportBtn').addEventListener('click', exportBackup);
+$('backupBtn').addEventListener('click', exportBackup);
 $('importBtn').addEventListener('click', () => $('importFile').click());
 $('importFile').addEventListener('change', async e => {
   const f = e.target.files[0]; if (!f) return;

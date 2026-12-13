@@ -1,6 +1,6 @@
 name: 화면 배포
 
-# 새 글 모으기는 Cloudflare 저장소(worker/)가 4시간마다 한다.
+# 새 글 모으기는 Cloudflare 저장소(worker/)가 매일 오전 6시에 한다.
 # 여기서는 화면 파일만 GitHub Pages에 올린다.
 on:
   push:
