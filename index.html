@@ -65,6 +65,17 @@ textarea{min-height:72px;resize:vertical}
 .catlist li{display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--line)}
 .catlist span{flex:1}
 .catlist button{border:0;background:none;color:var(--sub);min-width:44px;height:44px}
+.pick{display:flex;flex-wrap:wrap;gap:8px}
+.pick button{border:1px solid var(--line);background:var(--bg);border-radius:999px;padding:0 16px;height:40px;white-space:nowrap}
+.pick button[aria-checked=true]{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:700}
+.srow{border-bottom:1px solid var(--line)}
+.srow>button.sum{display:block;width:100%;text-align:left;border:0;background:none;padding:14px 0;min-height:44px}
+.srow .t,.srow .m{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.srow .t{font-weight:700}
+.srow .m{font-size:14px;color:var(--sub);margin-top:2px}
+.srow .m .tag{margin-right:6px}
+.srow.done .t{color:var(--sub);font-weight:500}
+.srow .detail{padding:0 0 16px}
 .toast{position:fixed;left:50%;bottom:100px;translate:-50% 0;background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:999px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:9}
 .toast.show{opacity:1}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
@@ -91,8 +102,10 @@ textarea{min-height:72px;resize:vertical}
     <label for="fUrl">링크</label>
     <input id="fUrl" type="url" inputmode="url" placeholder="인스타·유튜브·블로그 주소 붙여넣기" required>
     <p class="hint" id="fKind"></p>
-    <label for="fCat">카테고리</label>
-    <select id="fCat"></select>
+    <label for="fTitle">제목</label>
+    <input id="fTitle" placeholder="유튜브는 자동으로 채워져요">
+    <label id="fCatLabel">카테고리</label>
+    <div class="pick" id="fCat" role="radiogroup" aria-labelledby="fCatLabel"></div>
     <label for="fMemo">메모 (선택)</label>
     <textarea id="fMemo" placeholder="왜 저장했는지 한 줄"></textarea>
     <div class="row">
@@ -138,6 +151,7 @@ let feed = {items: [], updated: null, errors: []};
 let tab = location.hash === '#saved' ? 'saved' : 'feed';
 let cat = '전체';
 let showAll = false;
+let openId = null;
 
 function toast(msg) {
   const t = $('toast'); t.textContent = msg; t.classList.add('show');
@@ -220,21 +234,25 @@ function renderSaved() {
     h += `<div class="empty"><strong>저장한 링크가 없어요</strong>오른쪽 아래 +를 눌러<br>인스타·유튜브 링크를 붙여넣으세요.</div>`;
   } else {
     h += list.map(l => {
+      const title = l.title || (KIND[l.type] + ' · ' + (l.type === 'web' ? l.ref : fmtDate(l.added) + ' 저장'));
+      const row = `<button class="sum" data-open="${esc(l.id)}" aria-expanded="${openId === l.id}">
+        <span class="t">${esc(title)}</span>
+        <span class="m"><span class="tag">${esc(l.cat)}</span>${esc(l.memo || '메모 없음')}</span></button>`;
+      if (openId !== l.id) return `<article class="srow${l.done ? ' done' : ''}">${row}</article>`;
       let media;
       if (l.type === 'ig') media = `<div class="media ig"><iframe loading="lazy" src="https://www.instagram.com/${esc(l.ref)}/embed/captioned/" title="인스타그램 게시물" scrolling="no" allowtransparency="true"></iframe></div>`;
       else if (l.type === 'yt') media = ytMedia(l.ref);
       else media = `<a class="link" href="${esc(l.url)}" target="_blank" rel="noopener"><strong>${esc(l.title || l.ref)}</strong><span class="meta">${esc(l.url)}</span></a>`;
-      return `<article class="item">
+      return `<article class="srow${l.done ? ' done' : ''}">${row}<div class="detail">
         ${media}
-        ${l.title && l.type !== 'web' ? `<div class="title">${esc(l.title)}</div>` : ''}
-        <div class="meta" style="margin-top:8px"><span class="tag">${esc(l.cat)}</span> · ${esc(KIND[l.type])} · ${esc(fmtDate(l.added))} 저장</div>
         ${l.memo ? `<p class="memo">${esc(l.memo)}</p>` : ''}
+        <div class="meta" style="margin-top:8px">${esc(KIND[l.type])} · ${esc(fmtDate(l.added))} 저장</div>
         <div class="acts">
           <button data-done="${esc(l.id)}" class="${l.done ? 'on' : ''}">${l.done ? '보관됨' : '다 봤어요'}</button>
           <button data-edit="${esc(l.id)}">수정</button>
           <a href="${esc(l.url)}" target="_blank" rel="noopener">원본</a>
           <button data-del="${esc(l.id)}">삭제</button>
-        </div></article>`;
+        </div></div></article>`;
     }).join('');
   }
   $('list').innerHTML = h;
@@ -251,19 +269,36 @@ function render() {
 
 /* ---- 추가 / 수정 ---- */
 let editing = null;
+let pickCat = null;
+function renderPick() {
+  $('fCat').innerHTML = allCats().map(c => `<button type="button" role="radio" aria-checked="${c === pickCat}" data-pick="${esc(c)}">${esc(c)}</button>`).join('');
+}
+$('fCat').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  pickCat = b.dataset.pick; renderPick();
+});
 function openAdd(prefill = {}, link = null) {
   editing = link;
   $('addTitle').textContent = link ? '링크 수정' : '링크 저장';
-  $('fCat').innerHTML = allCats().map(c => `<option>${esc(c)}</option>`).join('');
   $('fUrl').value = link ? link.url : (prefill.url || '');
-  $('fCat').value = link ? link.cat : (prefill.cat || (cat !== '전체' ? cat : allCats()[0]));
+  $('fTitle').value = link ? (link.title || '') : (prefill.title || '');
+  pickCat = link ? link.cat : (prefill.cat || (cat !== '전체' ? cat : allCats()[0]));
+  renderPick();
   $('fMemo').value = link ? (link.memo || '') : (prefill.memo || '');
   showKind();
   $('addDlg').showModal();
 }
+let titleReq = 0;
 function showKind() {
   const p = parseUrl($('fUrl').value);
   $('fKind').textContent = p ? KIND[p.type] + '로 저장돼요' : '';
+  if (p && p.type === 'yt' && !$('fTitle').value.trim()) {
+    const n = ++titleReq;
+    fetch('https://www.youtube.com/oembed?format=json&url=' + encodeURIComponent('https://www.youtube.com/watch?v=' + p.ref))
+      .then(r => r.ok ? r.json() : null)
+      .then(j => { if (j && j.title && n === titleReq && !$('fTitle').value.trim()) $('fTitle').value = j.title; })
+      .catch(() => {});
+  }
 }
 $('fUrl').addEventListener('input', showKind);
 $('openAdd').addEventListener('click', async () => {
@@ -277,7 +312,7 @@ $('addForm').addEventListener('submit', e => {
   e.preventDefault();
   const p = parseUrl($('fUrl').value);
   if (!p) { toast('링크 주소를 확인해주세요'); return; }
-  const data = {url: p.url, type: p.type, ref: p.ref, cat: $('fCat').value, memo: $('fMemo').value.trim()};
+  const data = {url: p.url, type: p.type, ref: p.ref, cat: pickCat || allCats()[0], title: $('fTitle').value.trim(), memo: $('fMemo').value.trim()};
   if (editing) Object.assign(editing, data);
   else {
     if (db.links.some(l => l.url === p.url)) { toast('이미 저장한 링크예요'); $('addDlg').close(); return; }
@@ -297,11 +332,12 @@ $('list').addEventListener('click', e => {
     if (tab === 'feed') { db.seen[d.play] = Date.now(); save(); $('newCount').textContent = feed.items.filter(v => !db.seen[v.id]).length; }
     return;
   }
+  if (d.open) { openId = openId === d.open ? null : d.open; render(); return; }
   if (b.id === 'toggleAll') { showAll = !showAll; render(); return; }
   if (d.seen) { db.seen[d.seen] ? delete db.seen[d.seen] : db.seen[d.seen] = Date.now(); save(); render(); return; }
   if (d.keep) {
     const v = feed.items.find(x => x.id === d.keep);
-    openAdd({url: 'https://www.youtube.com/watch?v=' + v.id, cat: v.category, memo: v.title});
+    openAdd({url: 'https://www.youtube.com/watch?v=' + v.id, cat: v.category, title: v.title});
     return;
   }
   const l = db.links.find(x => x.id === (d.done || d.edit || d.del)); if (!l) return;
