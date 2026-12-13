@@ -77,7 +77,15 @@ textarea{min-height:72px;resize:vertical}
 .media.short{aspect-ratio:9/16;width:62%;margin:0 auto}
 .lbl{font-size:13px;font-weight:600;margin:12px 0 6px}
 .lbl small{font-weight:400;color:var(--sub);font-size:12px;margin-left:4px}
-.catlist .mode{display:inline;min-width:0;height:auto;padding:0 0 0 8px;font-size:12px;color:var(--sub);text-decoration:underline;text-underline-offset:2px}
+.catlist .mode{font-size:12px;color:var(--sub);margin-left:6px}
+.catlist li.subedit{display:block;padding:12px 0 14px}
+.catlist li.subedit input{width:100%;padding:10px 12px}
+.catlist li.subedit .pick button{min-width:0;height:30px;color:var(--ink)}
+.catlist li.subedit .pick button[aria-checked=true]{color:var(--bg)}
+.catlist li.subedit .row.sm{margin-top:12px}
+.catlist li.subedit .row.sm button{flex:1;height:36px;min-width:0;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+.catlist li.subedit .row.sm .primary{background:var(--ink);border-color:var(--ink)}
+.catlist li.subedit .row.sm .primary{color:var(--bg)}
 .switch{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:16px 0 0;font-size:14px;font-weight:500;cursor:pointer}
 .switch small{display:block;font-size:12px;font-weight:400;color:var(--sub);margin-top:2px}
 .switch input{appearance:none;-webkit-appearance:none;flex:none;width:46px;height:28px;padding:0;margin:0;border:0;border-radius:14px;background:var(--line);position:relative;cursor:pointer;transition:background .15s}
@@ -530,10 +538,24 @@ let subMode = 'no';
 const modeName = m => (SMODES.find(x => x[0] === m) || SMODES[0])[1];
 const chMode = c => ['no', 'with', 'only'].includes(c.shorts) ? c.shorts : (subs.settings && subs.settings.hide_shorts === false ? 'with' : 'no');
 const isYtUrl = u => /^\s*@|youtube\.com|youtu\.be/i.test(u || '');
+const isYt = c => isYtUrl(c.url) || !!c.channel_id;
+// 구독 수정: ✎를 누르면 그 줄이 이름·카테고리·가져올 것을 고치는 칸으로 바뀐다
+let editSub = -1, draft = null;
+function subEditHtml(c) {
+  const cats = allCats().includes(draft.category) ? allCats() : [...allCats(), draft.category];
+  return `<li class="subedit">
+    <input id="subEditName" value="${esc(draft.name)}" placeholder="이름" aria-label="구독 이름">
+    <p class="lbl">카테고리</p>
+    <div class="pick" role="radiogroup" aria-label="카테고리">${chipsHtml(cats, draft.category, 'ecat')}</div>
+    ${isYt(c) ? `<p class="lbl">가져올 것 <small>라이브는 가져오지 않아요</small></p>
+    <div class="pick" role="radiogroup" aria-label="가져올 것">${SMODES.map(([k, t]) => `<button type="button" role="radio" aria-checked="${k === draft.shorts}" data-emode="${k}">${t}</button>`).join('')}</div>` : ''}
+    <div class="row sm"><button type="button" id="subEditCancel">취소</button><button type="button" id="subEditSave" class="primary">저장</button></div>
+  </li>`;
+}
 function renderSubs() {
   const ch = subs.channels || [];
   $('subList').innerHTML = !apiKey ? '<li><span class="hint">연결 키를 넣으면 구독을 관리할 수 있어요.</span></li>'
-    : ch.length ? ch.map((c, i) => `<li><span>${esc(c.name || c.url)} <span class="tag">${esc(c.category)}</span>${isYtUrl(c.url) || c.channel_id ? `<button type="button" class="mode" data-cyc="${i}" aria-label="가져올 것 바꾸기">${modeName(chMode(c))} ⇄</button>` : ''}</span><button data-unsub="${i}" aria-label="${esc(c.name || c.url)} 구독 취소">✕</button></li>`).join('')
+    : ch.length ? ch.map((c, i) => i === editSub ? subEditHtml(c) : `<li><span>${esc(c.name || c.url)} <span class="tag">${esc(c.category)}</span>${isYt(c) ? `<span class="mode">${modeName(chMode(c))}</span>` : ''}</span><button type="button" data-esub="${i}" aria-label="${esc(c.name || c.url)} 수정">✎</button><button data-unsub="${i}" aria-label="${esc(c.name || c.url)} 구독 취소">✕</button></li>`).join('')
     : '<li><span class="hint">아직 구독한 곳이 없어요.</span></li>';
   if (!subCat || !allCats().includes(subCat)) subCat = allCats()[0];
   $('subCat').innerHTML = chipsHtml(allCats(), subCat, 'subcat');
@@ -569,12 +591,28 @@ $('subMode').addEventListener('click', e => {
   subMode = b.dataset.smode; renderSubs();
 });
 $('subList').addEventListener('click', e => {
-  const cy = e.target.closest('button[data-cyc]');
-  if (cy) {
-    const i = +cy.dataset.cyc, c = subs.channels[i];
-    const next = SMODES[(SMODES.findIndex(x => x[0] === chMode(c)) + 1) % SMODES.length][0];
-    const ch = subs.channels.map((x, j) => j === i ? {...x, shorts: next} : x);
-    putSubs(ch, `'${c.name || c.url}': ${modeName(next)} 가져와요`);
+  const ed = e.target.closest('button[data-esub]');
+  if (ed) {
+    editSub = +ed.dataset.esub;
+    const c = subs.channels[editSub];
+    draft = {name: c.name || '', category: c.category || '기타', shorts: chMode(c)};
+    renderSubs(); return;
+  }
+  const ec = e.target.closest('button[data-ecat]');
+  if (ec) { draft.name = $('subEditName').value; draft.category = ec.dataset.ecat; renderSubs(); return; }
+  const em = e.target.closest('button[data-emode]');
+  if (em) { draft.name = $('subEditName').value; draft.shorts = em.dataset.emode; renderSubs(); return; }
+  if (e.target.id === 'subEditCancel') { editSub = -1; renderSubs(); return; }
+  if (e.target.id === 'subEditSave') {
+    const i = editSub, c = subs.channels[i];
+    const next = {...c, name: $('subEditName').value.trim() || c.name, category: draft.category, ...(isYt(c) && {shorts: draft.shorts})};
+    editSub = -1;
+    if (next.name === c.name && next.category === c.category && chMode(next) === chMode(c)) { renderSubs(); return; }
+    // 이미 받아 둔 글의 카테고리·이름도 바로 바꿔 둔다 (저장소에서 새로 받기 전에도 맞게 보이도록)
+    feed.items.forEach(v => { if (v.channel === (c.name || c.url)) { v.category = next.category; v.channel = next.name || v.channel; } });
+    const ch = subs.channels.map((x, j) => j === i ? next : x);
+    subs.channels = ch; save(); renderSubs(); render();
+    putSubs(ch, '구독을 고쳤어요');
     return;
   }
   const b = e.target.closest('button[data-unsub]'); if (!b) return;
