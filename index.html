@@ -70,6 +70,8 @@ textarea{min-height:72px;resize:vertical}
 .sec h3{font-size:15px;font-weight:700;color:var(--ink);margin:0 0 10px}
 .row.sm{justify-content:center}
 .bar-r{display:flex;align-items:center;gap:10px}
+.bar .kind{position:relative;display:inline-flex;align-items:center;height:26px;padding:0 10px;border:1px solid var(--line);border-radius:999px;color:var(--ink);font-size:12px;font-weight:500;white-space:nowrap}
+.bar .kind select{position:absolute;inset:0;width:100%;height:100%;opacity:0;font-size:16px;-webkit-appearance:none;appearance:none;border:0;cursor:pointer}
 .bar .pill{text-decoration:none;min-height:0;height:26px;padding:0 10px;border:1px solid var(--line);border-radius:999px;color:var(--ink);font-size:12px;font-weight:500}
 .bar .pill[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--bg)}
 .media.short{aspect-ratio:9/16;width:62%;margin:0 auto}
@@ -217,7 +219,30 @@ const save = () => {
 let tab = location.hash === '#saved' ? 'saved' : 'feed';
 let cat = '전체';
 let showAll = false;
-let onlyShorts = false;
+// 종류 고르기 (탭마다 따로)
+let kindSel = {feed: 'all', saved: 'all'};
+const KINDS = [['all', '전체'], ['yt', '유튜브 (영상+쇼츠)'], ['short', '유튜브 쇼츠'], ['blog', '블로그'], ['ig', '인스타그램'], ['etc', '기타 링크']];
+const isBlogUrl = u => /blog\.naver\.com|\.tistory\.com|brunch\.co\.kr|velog\.io|medium\.com|blogspot\.|wordpress\.|substack\.com|\/\/blog\.|\/blog\//i.test(u || '');
+// 한 항목이 어떤 종류인지: 유튜브 쇼츠는 'yt'와 'short' 둘 다에 들어간다
+function kindsOf(x, saved) {
+  if (saved) {
+    if (x.type === 'yt') return /\/shorts\//.test(x.url) ? ['yt', 'short'] : ['yt'];
+    if (x.type === 'ig') return ['ig'];
+    return [isBlogUrl(x.url) ? 'blog' : 'etc'];
+  }
+  if (x.kind === 'yt') return x.short ? ['yt', 'short'] : ['yt'];
+  return [isBlogUrl(x.url) ? 'blog' : 'etc'];
+}
+function kindFilter(items, tab, saved) {
+  const have = new Set(items.flatMap(x => kindsOf(x, saved)));
+  const opts = KINDS.filter(([k]) => k === 'all' || have.has(k));
+  if (!opts.some(([k]) => k === kindSel[tab])) kindSel[tab] = 'all';
+  const sel = kindSel[tab];
+  // 종류가 하나뿐이면(쇼츠는 유튜브에 함께 세므로 빼고) 드롭다운을 숨긴다
+  const show = opts.filter(([k]) => k !== 'all' && k !== 'short').length > 1 || have.has('short');
+  const html = show ? `<label class="kind"><span>${(KINDS.find(x => x[0] === sel) || KINDS[0])[1].replace(' (영상+쇼츠)', '')} ▾</span><select id="kindSel" data-tab="${tab}" aria-label="종류">${opts.map(([k, t]) => `<option value="${k}"${k === sel ? ' selected' : ''}>${t}</option>`).join('')}</select></label>` : '';
+  return {list: sel === 'all' ? items : items.filter(x => kindsOf(x, saved).includes(sel)), html};
+}
 
 function toast(msg) {
   const t = $('toast'); t.textContent = msg; t.classList.add('show');
@@ -297,21 +322,18 @@ function renderChips() {
 }
 
 function renderFeed() {
-  const catItems = feed.items.filter(v => cat === '전체' || v.category === cat);
-  const hasShorts = catItems.some(v => v.short);
-  if (!hasShorts) onlyShorts = false;
-  const inCat = onlyShorts ? catItems.filter(v => v.short) : catItems;
+  const kf = kindFilter(feed.items.filter(v => cat === '전체' || v.category === cat), 'feed', false);
+  const inCat = kf.list;
   const unseen = inCat.filter(v => !db.seen[v.id]);
   const list = showAll ? inCat : unseen;
   let h = `<div class="bar"><span>${feed.updated ? '업데이트 ' + fmtDate(feed.updated) : ''}</span><span class="bar-r">` +
-    (hasShorts ? `<button id="shortsOnly" class="pill" aria-pressed="${onlyShorts}">쇼츠만</button>` : '') +
-    (inCat.length ? `<button id="toggleAll">${showAll ? '안 본 것만' : '본 것도 보기'}</button>` : '') + '</span></div>';
+    (inCat.length ? `<button id="toggleAll">${showAll ? '안 본 것만' : '본 것도 보기'}</button>` : '') + kf.html + '</span></div>';
   if (!feed.items.length) {
     h += apiKey
       ? `<div class="empty"><strong>아직 가져온 새 글이 없어요</strong>설정(⚙︎) → 구독에서 유튜브 채널이나<br>블로그를 추가하면 매일 아침 6시에 새 글이 모여요.</div>`
       : `<div class="empty"><strong>연결 키를 넣어 주세요</strong>설정(⚙︎) 맨 위에 연결 키를 붙여넣으면<br>구독한 새 글과 저장한 링크가 나와요.</div>`;
   } else if (!list.length) {
-    h += `<div class="empty"><strong>${onlyShorts ? '쇼츠를 다 봤어요' : '새 글을 다 봤어요'}</strong>오늘은 여기까지. 앱을 닫아도 좋아요.</div>`;
+    h += `<div class="empty"><strong>${kindSel.feed === 'all' ? '새 글을 다 봤어요' : '이 종류는 다 봤어요'}</strong>오늘은 여기까지. 앱을 닫아도 좋아요.</div>`;
   } else {
     h += list.map(v => {
       const post = v.kind === 'post';
@@ -335,17 +357,18 @@ function renderFeed() {
 }
 
 function renderSaved() {
-  const inCat = db.links.filter(l => cat === '전체' || l.cat === cat);
+  const kf = kindFilter(db.links.filter(l => cat === '전체' || l.cat === cat), 'saved', true);
+  const inCat = kf.list;
   const list = inCat.filter(l => showAll || !l.done).sort((a, b) => b.added - a.added);
-  let h = `<div class="bar"><span>${inCat.filter(l => !l.done).length}개 저장됨</span>` +
-    (inCat.some(l => l.done) ? `<button id="toggleAll">${showAll ? '보관한 것 숨기기' : '보관한 것도 보기'}</button>` : '') + '</div>';
+  let h = `<div class="bar"><span>${inCat.filter(l => !l.done).length}개 저장됨</span><span class="bar-r">` +
+    (inCat.some(l => l.done) ? `<button id="toggleAll">${showAll ? '보관한 것 숨기기' : '보관한 것도 보기'}</button>` : '') + kf.html + '</span></div>';
   if (!list.length) {
     h += `<div class="empty"><strong>북마크가 없어요</strong>공유 메뉴의 "내 피드에 저장"이나<br>오른쪽 아래 +로 링크를 저장하세요.</div>`;
   } else {
     h += list.map(l => {
       let media;
       if (l.type === 'ig') media = `<div class="media ig"${igHeights[l.ref] ? ` style="height:${igHeights[l.ref]}px"` : ''}><iframe loading="lazy" data-ref="${esc(l.ref)}" src="https://www.instagram.com/${esc(l.ref)}/embed/captioned/" title="인스타그램 게시물" scrolling="no" allowtransparency="true"></iframe></div>`;
-      else if (l.type === 'yt') media = ytMedia(l.ref);
+      else if (l.type === 'yt') media = ytMedia(l.ref, undefined, /\/shorts\//.test(l.url));
       else media = `<a class="link" href="${esc(l.url)}" target="_blank" rel="noopener"><strong>${esc(l.ref)}</strong><span class="meta">${esc(l.url)}</span></a>`;
       return `<article class="item${l.done ? ' done' : ''}">
         ${l.title ? `<div class="title" style="margin-top:0">${esc(l.title)}</div>` : ''}
@@ -440,6 +463,9 @@ $('addForm').addEventListener('submit', async e => {
 });
 
 /* ---- 목록 클릭 ---- */
+$('list').addEventListener('change', e => {
+  if (e.target.id === 'kindSel') { kindSel[e.target.dataset.tab] = e.target.value; render(); }
+});
 $('list').addEventListener('click', e => {
   const a = e.target.closest('a[data-read]');
   if (a) { db.seen[a.dataset.read] = Date.now(); save(); setTimeout(render, 300); return; }
@@ -451,7 +477,6 @@ $('list').addEventListener('click', e => {
     return;
   }
   if (b.id === 'toggleAll') { showAll = !showAll; render(); return; }
-  if (b.id === 'shortsOnly') { onlyShorts = !onlyShorts; render(); return; }
   if (d.seen) { db.seen[d.seen] ? delete db.seen[d.seen] : db.seen[d.seen] = Date.now(); save(); render(); return; }
   if (d.keep) {
     const v = feed.items.find(x => x.id === d.keep);
