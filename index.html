@@ -18,16 +18,16 @@ body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 "Noto Sans KR
 button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer}
 :focus-visible{outline:2px solid var(--acc);outline-offset:2px}
-header{position:sticky;top:0;z-index:5;background:var(--bg);padding:calc(10px + env(safe-area-inset-top)) 16px 0;border-bottom:1px solid var(--line)}
+header{position:sticky;top:0;z-index:5;background:var(--bg);padding:calc(4px + env(safe-area-inset-top)) 12px 0 16px;border-bottom:1px solid var(--line)}
 .top{display:flex;align-items:center;gap:8px}
 h1{font:700 20px/1 -apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif;margin:0;flex:1;letter-spacing:-.045em}
-.icon{border:0;background:none;width:44px;height:44px;border-radius:50%;display:inline-grid;place-items:center;color:var(--ink)}
-.tabs{display:flex;gap:4px;margin-top:8px}
-.tabs button{flex:1;border:0;background:none;padding:8px 0 10px;font-size:14px;font-weight:700;color:var(--sub);border-bottom:3px solid transparent}
+.icon{border:0;background:none;width:40px;height:40px;border-radius:50%;display:inline-grid;place-items:center;color:var(--ink)}
+.tabs{display:flex;gap:4px;margin:0 4px 0 0}
+.tabs button{flex:1;border:0;background:none;padding:6px 0 8px;font-size:14px;font-weight:700;color:var(--sub);border-bottom:2px solid transparent}
 .tabs button[aria-selected=true]{color:var(--ink);border-color:var(--acc)}
 .tabs b[hidden]{display:none}
 .tabs b{display:inline-block;min-width:20px;padding:0 6px;margin-left:4px;border-radius:10px;background:var(--ink);color:var(--bg);font-size:12px;line-height:20px}
-.chips{display:flex;gap:8px;overflow-x:auto;padding:12px 16px;scrollbar-width:none}
+.chips{display:flex;gap:6px;overflow-x:auto;padding:8px 16px;scrollbar-width:none}
 .chips::-webkit-scrollbar{display:none}
 .chips button{flex:none;border:1px solid var(--line);background:var(--bg);border-radius:999px;padding:0 12px;height:30px;font-size:13px;white-space:nowrap}
 .chips button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
@@ -75,6 +75,9 @@ textarea{min-height:72px;resize:vertical}
 .catlist{list-style:none;padding:0;margin:0}
 .catlist li{display:flex;align-items:center;gap:8px;padding:2px 0;font-size:14px;border-bottom:1px solid var(--line)}
 .catlist span{flex:1}
+.catlist .grip{flex:none;display:inline-grid;place-items:center;width:36px;height:40px;margin-left:-8px;color:var(--sub);touch-action:none;cursor:grab}
+.catlist li.dragging{background:var(--card);border-radius:8px;box-shadow:0 4px 14px rgba(0,0,0,.12);position:relative;z-index:1}
+.catlist li.dragging .grip{cursor:grabbing;color:var(--ink)}
 .catlist button{border:0;background:none;color:var(--sub);min-width:40px;height:40px;font-size:14px}
 .catlist button:disabled{opacity:.25}
 .catlist input{flex:1;padding:8px 10px}
@@ -523,9 +526,7 @@ function renderCats() {
   const n = db.cats.length;
   $('catList').innerHTML = db.cats.map((c, i) => i === renaming
     ? `<li><input id="renameInput" value="${esc(c)}" aria-label="'${esc(c)}' 새 이름" enterkeyhint="done"><button type="button" class="ok" data-rnok="${i}">완료</button></li>`
-    : `<li><span>${esc(c)}</span>
-      <button type="button" data-up="${i}" aria-label="'${esc(c)}' 위로" ${i === 0 ? 'disabled' : ''}>↑</button>
-      <button type="button" data-down="${i}" aria-label="'${esc(c)}' 아래로" ${i === n - 1 ? 'disabled' : ''}>↓</button>
+    : `<li data-cat="${esc(c)}"><span class="grip" title="끌어서 순서 바꾸기"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M5 8h14M5 12h14M5 16h14"/></svg></span><span>${esc(c)}</span>
       <button type="button" data-rn="${i}" aria-label="'${esc(c)}' 이름 바꾸기">✎</button>
       <button type="button" data-rm="${i}" aria-label="'${esc(c)}' 삭제">✕</button></li>`).join('');
   const inp = $('renameInput');
@@ -573,6 +574,39 @@ $('catList').addEventListener('click', e => {
     db.cats.splice(+b.dataset.rm, 1);
   }
   save(); renderCats(); renderSubs(); remote('/cats', 'PUT', {cats: db.cats});
+});
+
+// ≡ 손잡이를 누른 채 위아래로 끌면 순서가 바뀐다
+$('catList').addEventListener('pointerdown', e => {
+  const grip = e.target.closest('.grip'); if (!grip) return;
+  e.preventDefault();
+  const li = grip.closest('li'), list = $('catList');
+  li.classList.add('dragging');
+  try { grip.setPointerCapture(e.pointerId); } catch (err) {}
+  const move = ev => {
+    let before = null;
+    for (const it of list.children) {
+      if (it === li) continue;
+      const r = it.getBoundingClientRect();
+      if (ev.clientY < r.top + r.height / 2) { before = it; break; }
+    }
+    if (before !== li.nextElementSibling) list.insertBefore(li, before);
+  };
+  const end = () => {
+    removeEventListener('pointermove', move);
+    removeEventListener('pointerup', end);
+    removeEventListener('pointercancel', end);
+    li.classList.remove('dragging');
+    const order = [...list.children].map(x => x.dataset.cat);
+    if (order.join('\n') !== db.cats.join('\n')) {
+      db.cats = order; save(); renderSubs(); render();
+      remote('/cats', 'PUT', {cats: db.cats});
+    }
+    renderCats();
+  };
+  addEventListener('pointermove', move);
+  addEventListener('pointerup', end);
+  addEventListener('pointercancel', end);
 });
 
 /* ---- 설정: 백업 ---- */
