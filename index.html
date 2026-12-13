@@ -436,13 +436,27 @@ function showKind() {
   }
 }
 $('fUrl').addEventListener('input', showKind);
-$('openAdd').addEventListener('click', async () => {
-  let clip = '';
-  openAdd({});
-  try { clip = await navigator.clipboard.readText(); } catch (e) {}
-  if (clip && parseUrl(clip) && !$('fUrl').value) { $('fUrl').value = parseUrl(clip).url; showKind(); }
-});
+// 아이폰은 클립보드를 읽으려 하면 '붙여넣기' 확인 말풍선을 먼저 띄워서
+// 한 번 더 눌러야 시트가 떴다. 그래서 클립보드는 읽지 않는다 (주소 칸을 길게 눌러 붙여넣기)
+$('openAdd').addEventListener('click', () => openAdd({}));
 $('addCancel').addEventListener('click', () => $('addDlg').close());
+
+/* ---- 시트 바깥(어두운 곳)을 누르면 닫기 ---- */
+const outside = (dlg, e) => {
+  if (e.target !== dlg) return false;
+  const r = dlg.getBoundingClientRect();
+  return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+};
+// 링크 저장 시트: 적던 내용이 있으면 정말 취소할지 묻는다
+function addDirty() {
+  if (editing) return $('fUrl').value !== editing.url || $('fTitle').value !== (editing.title || '') || $('fMemo').value !== (editing.memo || '') || pickCat !== editing.cat;
+  return !!($('fUrl').value.trim() || $('fTitle').value.trim() || $('fMemo').value.trim());
+}
+function askCloseAdd() {
+  if (!addDirty() || confirm(editing ? '수정을 취소할까요?' : '저장을 취소할까요?')) $('addDlg').close();
+}
+$('addDlg').addEventListener('click', e => { if (outside($('addDlg'), e)) askCloseAdd(); });
+$('addDlg').addEventListener('cancel', e => { e.preventDefault(); askCloseAdd(); });
 $('addForm').addEventListener('submit', async e => {
   e.preventDefault();
   const p = parseUrl($('fUrl').value);
@@ -660,6 +674,8 @@ function doRename(i) {
 }
 function renderSettings() { renaming = -1; renderKey(); renderSubs(); renderCats(); }
 $('openSet').addEventListener('click', () => { renderSettings(); $('setDlg').showModal(); });
+// 설정 시트는 바로 저장되니 바깥을 누르면 그냥 닫는다
+$('setDlg').addEventListener('click', e => { if (outside($('setDlg'), e)) $('setX').click(); });
 $('setClose').addEventListener('click', () => { $('setDlg').close(); render(); });
 $('setX').addEventListener('click', () => { $('setDlg').close(); render(); });
 $('addCat').addEventListener('click', () => {
