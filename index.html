@@ -63,9 +63,13 @@ textarea{min-height:72px;resize:vertical}
 .row button{flex:1;height:42px;border-radius:10px;border:1px solid var(--line);background:var(--bg);font-size:14px;font-weight:700}
 .row .primary{background:var(--ink);border-color:var(--ink);color:var(--bg)}
 .hint{font-size:12.5px;color:var(--sub);margin:6px 0 0}
-.sec{border-top:1px solid var(--line);padding:16px 0 18px}
-.sec:first-of-type{border-top:0;padding-top:4px}
-.sec h3{font-size:12px;font-weight:700;color:var(--sub);margin:0 0 8px;letter-spacing:.02em}
+.shead{display:flex;align-items:center;justify-content:space-between;margin:-6px -8px 4px 0}
+.shead h2{margin:0}
+.sec{border-top:8px solid var(--line);margin:0 -16px;padding:18px 16px 20px}
+.shead+.sec{border-top:0;padding-top:8px}
+.sec h3{font-size:15px;font-weight:700;color:var(--ink);margin:0 0 10px}
+.row.sm{justify-content:flex-start}
+.row.sm button{flex:none;height:34px;padding:0 14px;font-size:13px;border-radius:8px}
 .sec.mini{padding:12px 0}
 .textbtn{border:0;background:none;padding:6px 0;color:var(--ink);text-decoration:underline;font-size:13px}
 .catlist{list-style:none;padding:0;margin:0}
@@ -123,7 +127,7 @@ a.media{display:block}
 </dialog>
 
 <dialog id="setDlg">
-  <h2>설정</h2>
+  <div class="shead" id="setHead"><h2>설정</h2><button type="button" class="icon" id="setX" aria-label="닫기" title="닫기"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
   <section class="sec" id="keySec">
     <h3>연결 키</h3>
     <p class="hint" id="keyInfo"></p>
@@ -137,7 +141,7 @@ a.media{display:block}
     <ul class="catlist" id="subList"></ul>
     <input id="subUrl" type="url" inputmode="url" placeholder="유튜브 채널(@핸들) 또는 블로그 주소" aria-label="구독할 주소" style="margin-top:10px">
     <div class="pick" id="subCat" role="radiogroup" aria-label="구독 카테고리" style="margin-top:8px"></div>
-    <div class="row" style="margin-top:10px">
+    <div class="row sm" style="margin-top:10px">
       <button type="button" id="subAdd" class="primary">구독 추가</button>
       <button type="button" id="subRefresh">지금 새로 가져오기</button>
     </div>
@@ -449,7 +453,7 @@ function renderKey(open = false) {
   const sec = $('keySec');
   $('keyInput').value = '';
   if (!apiKey) {
-    $('setDlg').querySelector('h2').after(sec);
+    $('setHead').after(sec);
     sec.hidden = false; $('keyMini').hidden = true;
     $('keyInfo').textContent = '처음 한 번 연결 키를 붙여넣어 주세요. 홈 화면에 추가한 앱에서 넣어야 해요.';
     $('keyInput').placeholder = '연결 키 붙여넣기';
@@ -550,6 +554,7 @@ function doRename(i) {
 function renderSettings() { renaming = -1; renderKey(); renderSubs(); renderCats(); }
 $('openSet').addEventListener('click', () => { renderSettings(); $('setDlg').showModal(); });
 $('setClose').addEventListener('click', () => { $('setDlg').close(); render(); });
+$('setX').addEventListener('click', () => { $('setDlg').close(); render(); });
 $('addCat').addEventListener('click', () => {
   const v = $('newCat').value.trim();
   if (v && !db.cats.includes(v)) { db.cats.push(v); save(); renderCats(); renderSubs(); remote('/cats', 'PUT', {cats: db.cats}); }
