@@ -229,7 +229,7 @@ function renderSaved() {
   } else {
     h += list.map(l => {
       let media;
-      if (l.type === 'ig') media = `<div class="media ig"><iframe loading="lazy" src="https://www.instagram.com/${esc(l.ref)}/embed/captioned/" title="인스타그램 게시물" scrolling="no" allowtransparency="true"></iframe></div>`;
+      if (l.type === 'ig') media = `<div class="media ig"${igHeights[l.ref] ? ` style="height:${igHeights[l.ref]}px"` : ''}><iframe loading="lazy" data-ref="${esc(l.ref)}" src="https://www.instagram.com/${esc(l.ref)}/embed/captioned/" title="인스타그램 게시물" scrolling="no" allowtransparency="true"></iframe></div>`;
       else if (l.type === 'yt') media = ytMedia(l.ref);
       else media = `<a class="link" href="${esc(l.url)}" target="_blank" rel="noopener"><strong>${esc(l.ref)}</strong><span class="meta">${esc(l.url)}</span></a>`;
       return `<article class="item${l.done ? ' done' : ''}">
@@ -389,6 +389,20 @@ $('importFile').addEventListener('change', async e => {
     save(); render(); toast('백업을 불러왔어요');
   } catch (err) { toast('백업 파일을 읽지 못했어요'); }
   e.target.value = '';
+});
+
+/* ---- 인스타 게시물 높이: 게시물이 알려 주는 실제 높이에 맞춰 캡션까지 보이게 ---- */
+const igHeights = {};
+addEventListener('message', e => {
+  if (!/^https:\/\/www\.instagram\.com$/.test(e.origin)) return;
+  let m; try { m = typeof e.data === 'string' ? JSON.parse(e.data) : e.data; } catch (err) { return; }
+  if (!m || m.type !== 'MEASURE' || !(m.details && m.details.height > 0)) return;
+  for (const f of document.querySelectorAll('.media.ig iframe')) {
+    if (f.contentWindow !== e.source) continue;
+    const h = Math.ceil(m.details.height);
+    f.parentElement.style.height = h + 'px';
+    igHeights[f.dataset.ref] = h;
+  }
 });
 
 /* ---- 공유로 들어온 링크 (?url= / ?text=) ---- */
