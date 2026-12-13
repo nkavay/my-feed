@@ -1,3 +1,6 @@
 feed.json
 __pycache__/
 .DS_Store
+worker/.api-key
+worker/.wrangler/
+node_modules/

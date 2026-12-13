@@ -71,6 +71,8 @@ textarea{min-height:72px;resize:vertical}
 .note{margin:2px 0 10px;white-space:pre-wrap;word-break:break-word}
 .note .tag{margin-right:2px}
 .item.done .title{color:var(--sub)}
+a.media{display:block}
+.desc{margin:2px 0 4px;color:var(--sub);font-size:14px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .toast{position:fixed;left:50%;bottom:100px;translate:-50% 0;background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:999px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:9}
 .toast.show{opacity:1}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
@@ -112,6 +114,21 @@ textarea{min-height:72px;resize:vertical}
 
 <dialog id="setDlg">
   <h2>설정</h2>
+  <label for="keyInput">연결 키</label>
+  <p class="hint" id="keyInfo"></p>
+  <div class="row" style="margin-top:8px">
+    <input id="keyInput" type="password" autocomplete="off" placeholder="연결 키 붙여넣기" style="flex:2">
+    <button type="button" id="keySave" style="flex:1">연결</button>
+  </div>
+  <label>구독</label>
+  <ul class="catlist" id="subList"></ul>
+  <input id="subUrl" type="url" inputmode="url" placeholder="유튜브 채널(@핸들) 또는 블로그 주소" aria-label="구독할 주소" style="margin-top:8px">
+  <div class="pick" id="subCat" role="radiogroup" aria-label="구독 카테고리" style="margin-top:8px"></div>
+  <div class="row" style="margin-top:8px">
+    <button type="button" id="subAdd" class="primary">구독 추가</button>
+    <button type="button" id="subRefresh">지금 새로 가져오기</button>
+  </div>
+  <p class="hint" id="feedInfo"></p>
   <label>카테고리</label>
   <ul class="catlist" id="catList"></ul>
   <div class="row" style="margin-top:8px">
@@ -119,13 +136,12 @@ textarea{min-height:72px;resize:vertical}
     <button type="button" id="addCat" style="flex:1">추가</button>
   </div>
   <label>백업</label>
-  <p class="hint">저장한 링크는 이 휴대폰 브라우저에만 저장돼요. 가끔 백업 파일을 받아두세요.</p>
+  <p class="hint">저장한 링크와 구독은 내 저장소(Cloudflare)에 보관돼요. 혹시 몰라 가끔 파일로 받아 두면 좋아요.</p>
   <div class="row" style="margin-top:8px">
     <button type="button" id="exportBtn">백업 받기</button>
     <button type="button" id="importBtn">백업 불러오기</button>
     <input type="file" id="importFile" accept="application/json,.json" hidden>
   </div>
-  <p class="hint" id="feedInfo"></p>
   <div class="row"><button type="button" id="setClose" class="primary">닫기</button></div>
 </dialog>
 
@@ -133,23 +149,64 @@ textarea{min-height:72px;resize:vertical}
 
 <script>
 {
-const KEY = 'myfeed.v1';
+const API = 'https://my-feed-api.nkavay.workers.dev';
+const KEY = 'myfeed.v1';          // 링크·카테고리·본 영상 (저장소 사본)
+const CACHE = 'myfeed.cache';     // 새 글·구독 목록 사본 (빨리 띄우기용)
+const KEYNAME = 'myfeed.key';     // 연결 키
 const DEFAULT_CATS = ['코디', '커리어', '기타'];
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
 let db = {cats: DEFAULT_CATS.slice(), links: [], seen: {}};
 try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && s.links) db = Object.assign(db, s); } catch (e) {}
-const save = () => { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch (e) { toast('저장 공간에 쓸 수 없어요'); } };
-
 let feed = {items: [], updated: null, errors: []};
+let subs = {settings: {}, channels: []};
+try { const c = JSON.parse(localStorage.getItem(CACHE)); if (c) { feed = c.feed || feed; subs = c.subs || subs; } } catch (e) {}
+let apiKey = localStorage.getItem(KEYNAME) || '';
+
+const save = () => {
+  try {
+    localStorage.setItem(KEY, JSON.stringify(db));
+    localStorage.setItem(CACHE, JSON.stringify({feed, subs}));
+  } catch (e) { toast('저장 공간에 쓸 수 없어요'); }
+};
+
 let tab = location.hash === '#saved' ? 'saved' : 'feed';
 let cat = '전체';
 let showAll = false;
 
 function toast(msg) {
   const t = $('toast'); t.textContent = msg; t.classList.add('show');
-  clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 1800);
+  clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 2200);
+}
+
+/* ---- 저장소(Cloudflare) ---- */
+async function api(path, method = 'GET', body) {
+  const r = await fetch(API + path, {
+    method,
+    headers: Object.assign({Authorization: 'Bearer ' + apiKey}, body ? {'Content-Type': 'application/json'} : {}),
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(r.status === 401 ? '연결 키가 맞지 않아요' : (j.error || '저장소에 연결하지 못했어요'));
+  return j;
+}
+// 저장소에 반영하고, 실패하면 알려 준 뒤 저장소 상태로 되돌린다
+async function remote(path, method, body) {
+  if (!apiKey) return null;
+  try { return await api(path, method, body); }
+  catch (e) { toast(e.message); sync(); return null; }
+}
+async function sync() {
+  if (!apiKey) { render(); return; }
+  try {
+    // 휴대폰에만 있던 링크는 처음 연결할 때 한 번 저장소로 옮긴다
+    if (!db.migrated && db.links.length) await api('/import', 'POST', {links: db.links, cats: db.cats});
+    const s = await api('/state');
+    db.cats = s.cats; db.links = s.links; db.migrated = true;
+    feed = s.feed || feed; subs = s.subs || subs;
+    save(); render();
+  } catch (e) { toast(e.message || '저장소에 연결하지 못했어요'); render(); }
 }
 
 function parseUrl(raw) {
@@ -202,18 +259,28 @@ function renderFeed() {
   let h = `<div class="bar"><span>${feed.updated ? '업데이트 ' + fmtDate(feed.updated) : ''}</span>` +
     (inCat.length ? `<button id="toggleAll">${showAll ? '안 본 것만' : '본 것도 보기'}</button>` : '') + '</div>';
   if (!feed.items.length) {
-    h += `<div class="empty"><strong>아직 가져온 영상이 없어요</strong>channels.json에 채널을 넣으면<br>몇 시간마다 새 영상이 여기에 모여요.</div>`;
+    h += apiKey
+      ? `<div class="empty"><strong>아직 가져온 새 글이 없어요</strong>설정(⚙︎) → 구독에서 유튜브 채널이나<br>블로그를 추가하면 몇 시간마다 여기에 모여요.</div>`
+      : `<div class="empty"><strong>연결 키를 넣어 주세요</strong>설정(⚙︎) 맨 위에 연결 키를 붙여넣으면<br>구독한 새 글과 저장한 링크가 나와요.</div>`;
   } else if (!list.length) {
     h += `<div class="empty"><strong>새 글을 다 봤어요</strong>오늘은 여기까지. 앱을 닫아도 좋아요.</div>`;
   } else {
-    h += list.map(v => `<article class="item">
-      ${ytMedia(v.id, v.thumb)}
+    h += list.map(v => {
+      const post = v.kind === 'post';
+      const media = post
+        ? (v.thumb ? `<a class="media" href="${esc(v.url)}" target="_blank" rel="noopener" data-read="${esc(v.id)}"><img loading="lazy" alt="" referrerpolicy="no-referrer" src="${esc(v.thumb)}" onerror="this.parentElement.remove()"></a>` : '')
+        : ytMedia(v.id, v.thumb);
+      return `<article class="item">
+      ${media}
       <div class="title">${esc(v.title)}</div>
+      ${post && v.desc ? `<p class="desc">${esc(v.desc)}</p>` : ''}
       <div class="meta"><span class="tag">${esc(v.category)}</span> · ${esc(v.channel)} · ${esc(fmtDate(v.published))}</div>
       <div class="acts">
         <button data-seen="${esc(v.id)}" class="${db.seen[v.id] ? 'on' : ''}">${db.seen[v.id] ? '봤어요 ✓' : '봤어요'}</button>
+        ${post ? `<a href="${esc(v.url)}" target="_blank" rel="noopener" data-read="${esc(v.id)}">글 열기</a>` : ''}
         <button data-keep="${esc(v.id)}">저장함에 담기</button>
-      </div></article>`).join('');
+      </div></article>`;
+    }).join('');
     if (!showAll) h += `<div class="empty" style="padding:28px 12px">${unseen.length}개 남음 · 끝까지 보면 오늘은 끝</div>`;
   }
   $('list').innerHTML = h;
@@ -225,7 +292,7 @@ function renderSaved() {
   let h = `<div class="bar"><span>${inCat.filter(l => !l.done).length}개 저장됨</span>` +
     (inCat.some(l => l.done) ? `<button id="toggleAll">${showAll ? '보관한 것 숨기기' : '보관한 것도 보기'}</button>` : '') + '</div>';
   if (!list.length) {
-    h += `<div class="empty"><strong>저장한 링크가 없어요</strong>오른쪽 아래 +를 눌러<br>인스타·유튜브 링크를 붙여넣으세요.</div>`;
+    h += `<div class="empty"><strong>저장한 링크가 없어요</strong>공유 메뉴의 "내 피드에 저장"이나<br>오른쪽 아래 +로 링크를 저장하세요.</div>`;
   } else {
     h += list.map(l => {
       let media;
@@ -259,9 +326,8 @@ function render() {
 /* ---- 추가 / 수정 ---- */
 let editing = null;
 let pickCat = null;
-function renderPick() {
-  $('fCat').innerHTML = allCats().map(c => `<button type="button" role="radio" aria-checked="${c === pickCat}" data-pick="${esc(c)}">${esc(c)}</button>`).join('');
-}
+const chipsHtml = (cats, sel, attr) => cats.map(c => `<button type="button" role="radio" aria-checked="${c === sel}" data-${attr}="${esc(c)}">${esc(c)}</button>`).join('');
+function renderPick() { $('fCat').innerHTML = chipsHtml(allCats(), pickCat, 'pick'); }
 $('fCat').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
   pickCat = b.dataset.pick; renderPick();
@@ -271,6 +337,7 @@ function openAdd(prefill = {}, link = null) {
   $('addTitle').textContent = link ? '링크 수정' : '링크 저장';
   $('fUrl').value = link ? link.url : (prefill.url || '');
   $('fTitle').value = link ? (link.title || '') : (prefill.title || '');
+  $('fTitle').placeholder = apiKey ? '비워 두면 자동으로 채워져요' : '유튜브는 자동으로 채워져요';
   pickCat = link ? link.cat : (prefill.cat || (cat !== '전체' ? cat : allCats()[0]));
   renderPick();
   $('fMemo').value = link ? (link.memo || '') : (prefill.memo || '');
@@ -297,23 +364,37 @@ $('openAdd').addEventListener('click', async () => {
   if (clip && parseUrl(clip) && !$('fUrl').value) { $('fUrl').value = parseUrl(clip).url; showKind(); }
 });
 $('addCancel').addEventListener('click', () => $('addDlg').close());
-$('addForm').addEventListener('submit', e => {
+$('addForm').addEventListener('submit', async e => {
   e.preventDefault();
   const p = parseUrl($('fUrl').value);
   if (!p) { toast('링크 주소를 확인해주세요'); return; }
   const data = {url: p.url, type: p.type, ref: p.ref, cat: pickCat || allCats()[0], title: $('fTitle').value.trim(), memo: $('fMemo').value.trim()};
-  if (editing) Object.assign(editing, data);
-  else {
-    if (db.links.some(l => l.url === p.url)) { toast('이미 저장한 링크예요'); $('addDlg').close(); return; }
-    db.links.push(Object.assign({id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), added: Date.now(), done: false}, data));
+  const was = editing;
+  $('addDlg').close();
+  tab = 'saved'; showAll = false;
+  if (was) {
+    Object.assign(was, data); save(); render(); toast('수정했어요');
+    remote('/links/' + was.id, 'PATCH', {url: data.url, cat: data.cat, title: data.title, memo: data.memo});
+    return;
   }
-  save(); $('addDlg').close();
-  tab = 'saved'; showAll = false; render();
-  toast(editing ? '수정했어요' : '저장했어요');
+  if (db.links.some(l => l.url === p.url)) { toast('이미 저장한 링크예요'); render(); return; }
+  if (apiKey) {
+    toast('저장하는 중…');
+    const r = await remote('/save', 'POST', {url: data.url, cat: data.cat, title: data.title, memo: data.memo});
+    if (!r) return;
+    if (!r.dup) db.links.push(r.link);
+    if (!db.cats.includes(r.link.cat)) db.cats.push(r.link.cat);
+    save(); render(); toast(r.dup ? '이미 저장한 링크예요' : '저장했어요');
+  } else {
+    db.links.push(Object.assign({id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), added: Date.now(), done: false}, data));
+    save(); render(); toast('저장했어요');
+  }
 });
 
 /* ---- 목록 클릭 ---- */
 $('list').addEventListener('click', e => {
+  const a = e.target.closest('a[data-read]');
+  if (a) { db.seen[a.dataset.read] = Date.now(); save(); setTimeout(render, 300); return; }
   const b = e.target.closest('button'); if (!b) return;
   const d = b.dataset;
   if (d.play) {
@@ -325,13 +406,13 @@ $('list').addEventListener('click', e => {
   if (d.seen) { db.seen[d.seen] ? delete db.seen[d.seen] : db.seen[d.seen] = Date.now(); save(); render(); return; }
   if (d.keep) {
     const v = feed.items.find(x => x.id === d.keep);
-    openAdd({url: 'https://www.youtube.com/watch?v=' + v.id, cat: v.category, title: v.title});
+    openAdd({url: v.kind === 'post' ? v.url : 'https://www.youtube.com/watch?v=' + v.id, cat: v.category, title: v.title});
     return;
   }
   const l = db.links.find(x => x.id === (d.done || d.edit || d.del)); if (!l) return;
-  if (d.done) { l.done = !l.done; save(); render(); toast(l.done ? '보관했어요' : '다시 꺼냈어요'); }
+  if (d.done) { l.done = !l.done; save(); render(); toast(l.done ? '보관했어요' : '다시 꺼냈어요'); remote('/links/' + l.id, 'PATCH', {done: l.done}); }
   if (d.edit) openAdd({}, l);
-  if (d.del) { db.links = db.links.filter(x => x !== l); save(); render(); toast('삭제했어요'); }
+  if (d.del) { db.links = db.links.filter(x => x !== l); save(); render(); toast('삭제했어요'); remote('/links/' + l.id, 'DELETE'); }
 });
 
 $('chips').addEventListener('click', e => {
@@ -341,20 +422,76 @@ $('chips').addEventListener('click', e => {
 $('tabFeed').addEventListener('click', () => { tab = 'feed'; showAll = false; history.replaceState(null, '', '#feed'); render(); });
 $('tabSaved').addEventListener('click', () => { tab = 'saved'; showAll = false; history.replaceState(null, '', '#saved'); render(); });
 
-/* ---- 설정 ---- */
+/* ---- 설정: 연결 키 ---- */
+function renderKey() {
+  $('keyInfo').textContent = apiKey
+    ? '연결됨. 다른 기기나 홈 화면 앱에서도 같은 키를 한 번 넣어 주세요.'
+    : '처음 한 번 연결 키를 붙여넣어 주세요. 홈 화면에 추가한 앱에서 넣어야 해요.';
+  $('keyInput').value = '';
+  $('keyInput').placeholder = apiKey ? '연결됨 (바꾸려면 새 키 붙여넣기)' : '연결 키 붙여넣기';
+}
+$('keySave').addEventListener('click', async () => {
+  const k = $('keyInput').value.trim(); if (!k) return;
+  const prev = apiKey; apiKey = k;
+  try { await api('/state'); localStorage.setItem(KEYNAME, k); toast('연결했어요'); await sync(); renderSettings(); }
+  catch (e) { apiKey = prev; toast(e.message); }
+});
+
+/* ---- 설정: 구독 ---- */
+let subCat = null;
+function renderSubs() {
+  const ch = subs.channels || [];
+  $('subList').innerHTML = !apiKey ? '<li><span class="hint">연결 키를 넣으면 구독을 관리할 수 있어요.</span></li>'
+    : ch.length ? ch.map((c, i) => `<li><span>${esc(c.name || c.url)} <span class="tag">${esc(c.category)}</span></span><button data-unsub="${i}" aria-label="${esc(c.name || c.url)} 구독 취소">✕</button></li>`).join('')
+    : '<li><span class="hint">아직 구독한 곳이 없어요.</span></li>';
+  if (!subCat || !allCats().includes(subCat)) subCat = allCats()[0];
+  $('subCat').innerHTML = chipsHtml(allCats(), subCat, 'subcat');
+  $('feedInfo').textContent = feed.errors && feed.errors.length ? '가져오지 못한 곳: ' + feed.errors.map(x => x.channel).join(', ') : '';
+}
+$('subCat').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  subCat = b.dataset.subcat; renderSubs();
+});
+async function putSubs(channels, msg) {
+  if (!apiKey) { toast('연결 키를 먼저 넣어 주세요'); return; }
+  toast('새 글을 가져오는 중…');
+  const r = await remote('/subs', 'PUT', {channels});
+  if (!r) return;
+  subs = r.subs; feed = r.feed; save(); renderSubs(); render();
+  const err = feed.errors.find(x => channels.some(c => (c.name || c.url) === x.channel));
+  toast(err ? `'${err.channel}'을(를) 가져오지 못했어요` : msg);
+}
+$('subAdd').addEventListener('click', () => {
+  let u = $('subUrl').value.trim(); if (!u) return;
+  if (u.startsWith('@')) u = 'https://www.youtube.com/' + u;
+  if (!/^https?:\/\//.test(u)) u = 'https://' + u;
+  if ((subs.channels || []).some(c => c.url === u)) { toast('이미 구독 중이에요'); return; }
+  $('subUrl').value = '';
+  putSubs([...(subs.channels || []), {url: u, category: subCat}], '구독했어요');
+});
+$('subList').addEventListener('click', e => {
+  const b = e.target.closest('button[data-unsub]'); if (!b) return;
+  const ch = subs.channels.filter((c, i) => i !== +b.dataset.unsub);
+  putSubs(ch, '구독을 취소했어요');
+});
+$('subRefresh').addEventListener('click', async () => {
+  if (!apiKey) { toast('연결 키를 먼저 넣어 주세요'); return; }
+  toast('새 글을 가져오는 중…');
+  const r = await remote('/refresh', 'POST', {});
+  if (r) { feed = r.feed; save(); renderSubs(); render(); toast('새로 가져왔어요'); }
+});
+
+/* ---- 설정: 카테고리 ---- */
 function renderCats() {
   $('catList').innerHTML = db.cats.map((c, i) => `<li><span>${esc(c)}</span>
     <button data-up="${i}" aria-label="위로">↑</button><button data-rm="${i}" aria-label="삭제">✕</button></li>`).join('');
 }
-$('openSet').addEventListener('click', () => {
-  renderCats();
-  $('feedInfo').textContent = feed.errors && feed.errors.length ? '가져오지 못한 채널: ' + feed.errors.map(x => x.channel).join(', ') : '';
-  $('setDlg').showModal();
-});
+function renderSettings() { renderKey(); renderSubs(); renderCats(); }
+$('openSet').addEventListener('click', () => { renderSettings(); $('setDlg').showModal(); });
 $('setClose').addEventListener('click', () => { $('setDlg').close(); render(); });
 $('addCat').addEventListener('click', () => {
   const v = $('newCat').value.trim();
-  if (v && !db.cats.includes(v)) { db.cats.push(v); save(); renderCats(); }
+  if (v && !db.cats.includes(v)) { db.cats.push(v); save(); renderCats(); renderSubs(); remote('/cats', 'PUT', {cats: db.cats}); }
   $('newCat').value = '';
 });
 $('catList').addEventListener('click', e => {
@@ -366,10 +503,12 @@ $('catList').addEventListener('click', e => {
     if (n) { toast(`'${c}'에 링크 ${n}개가 있어서 지울 수 없어요`); return; }
     db.cats.splice(+b.dataset.rm, 1);
   }
-  save(); renderCats();
+  save(); renderCats(); renderSubs(); remote('/cats', 'PUT', {cats: db.cats});
 });
+
+/* ---- 설정: 백업 ---- */
 $('exportBtn').addEventListener('click', () => {
-  const blob = new Blob([JSON.stringify(db, null, 1)], {type: 'application/json'});
+  const blob = new Blob([JSON.stringify({cats: db.cats, links: db.links, seen: db.seen, subs}, null, 1)], {type: 'application/json'});
   const a = document.createElement('a');
   const d = new Date();
   a.href = URL.createObjectURL(blob);
@@ -382,11 +521,17 @@ $('importFile').addEventListener('change', async e => {
   try {
     const s = JSON.parse(await f.text());
     if (!Array.isArray(s.links)) throw 0;
-    const have = new Set(db.links.map(l => l.url));
-    s.links.forEach(l => { if (!have.has(l.url)) db.links.push(l); });
-    (s.cats || []).forEach(c => db.cats.includes(c) || db.cats.push(c));
     Object.assign(db.seen, s.seen || {});
-    save(); render(); toast('백업을 불러왔어요');
+    if (apiKey) {
+      const r = await remote('/import', 'POST', {links: s.links, cats: s.cats || []});
+      if (!r) return;
+      db.links = r.links; db.cats = r.cats;
+    } else {
+      const have = new Set(db.links.map(l => l.url));
+      s.links.forEach(l => { if (!have.has(l.url)) db.links.push(l); });
+      (s.cats || []).forEach(c => db.cats.includes(c) || db.cats.push(c));
+    }
+    save(); render(); renderCats(); toast('백업을 불러왔어요');
   } catch (err) { toast('백업 파일을 읽지 못했어요'); }
   e.target.value = '';
 });
@@ -410,9 +555,9 @@ const qs = new URLSearchParams(location.search);
 const shared = qs.get('url') || qs.get('text') || qs.get('title');
 
 render();
-fetch('feed.json', {cache: 'no-store'}).then(r => r.ok ? r.json() : null).then(j => {
-  if (j && Array.isArray(j.items)) { feed = j; render(); }
-}).catch(() => {});
+sync();
+// 다른 앱에서 돌아오면(단축어로 저장한 뒤 등) 새로 불러온다
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') sync(); });
 
 if (shared && parseUrl(shared)) {
   history.replaceState(null, '', location.pathname + '#saved');

@@ -1,0 +1,12 @@
+name = "my-feed-api"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+# 4시간마다 구독한 유튜브 채널·블로그의 새 글을 모은다
+[triggers]
+crons = ["17 */4 * * *"]
+
+[[kv_namespaces]]
+binding = "DB"
+id = "165736d1c734492f85d35a04a0990819"
