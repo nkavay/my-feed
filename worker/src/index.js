@@ -276,6 +276,20 @@ async function handle(req, env, ctx) {
     return json(req, { ok: true, cats: state.cats });
   }
 
+  // 카테고리 이름 바꾸기: 링크, 구독, 모아 둔 새 글까지 함께 바꾼다
+  if (path === '/cats/rename' && req.method === 'POST') {
+    const from = String(body.from || '').trim(), to = String(body.to || '').trim();
+    if (!from || !to) return json(req, { error: '이름이 비어 있어요' }, 400);
+    const [state, subs, feed] = await Promise.all([load(env, 'state', DEFAULT_STATE), load(env, 'subs', DEFAULT_SUBS), env.DB.get('feed', 'json')]);
+    if (state.cats.includes(to)) return json(req, { error: '같은 이름이 이미 있어요' }, 409);
+    state.cats = state.cats.map(c => (c === from ? to : c));
+    state.links.forEach(l => { if (l.cat === from) l.cat = to; });
+    subs.channels.forEach(c => { if (c.category === from) c.category = to; });
+    if (feed) feed.items.forEach(v => { if (v.category === from) v.category = to; });
+    await Promise.all([store(env, 'state', state), store(env, 'subs', subs), feed ? store(env, 'feed', feed) : null]);
+    return json(req, { ok: true, cats: state.cats });
+  }
+
   // 휴대폰에 있던 링크나 백업 파일을 합치기
   if (path === '/import' && req.method === 'POST') {
     const state = await load(env, 'state', DEFAULT_STATE);
